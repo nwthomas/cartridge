@@ -102,6 +102,11 @@ const api = {
     core?.reset();
   },
 
+  /** Everything this worker loaded (its script, the WASM), for the service worker to cache. */
+  loadedUrls(): string[] {
+    return [self.location.href, ...performance.getEntriesByType("resource").map((e) => e.name)];
+  },
+
   /** Advances the game by `count` frames. */
   benchmark(count: number): { msPerFrame: number; speed: number } | null {
     if (!loaded) return null;

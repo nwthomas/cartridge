@@ -1,0 +1,28 @@
+/* The @stylex directive is replaced with the CSS for every stylex.create() call
+   (postcss.config.js). Everything else here is a minimal reset. */
+@stylex;
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #111114;
+  color: #ececf1;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+input {
+  -webkit-user-select: text;
+  user-select: text;
+}

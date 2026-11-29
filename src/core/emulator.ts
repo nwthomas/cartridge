@@ -1,5 +1,4 @@
 import * as Comlink from "comlink";
-import workletUrl from "../audio/worklet.ts?worker&url";
 import { PROCESSOR_NAME, type ProcessorOptions } from "../audio/protocol";
 import { AudioRing, Controls, FrameBuffer } from "./shared";
 import type { ButtonMask, RomInfo } from "./types";
@@ -7,6 +6,9 @@ import type { EmulatorWorkerApi } from "./worker";
 
 /** ~170 ms at 48 kHz: room for the target latency plus a few frames of slack. */
 const AUDIO_RING_FRAMES = 8192;
+
+/** Bundled from src/audio/worklet.ts by `bun run build:worklet`. */
+const WORKLET_URL = "/audio-worklet.js";
 
 export class Emulator {
   readonly frames = FrameBuffer.create();
@@ -16,6 +18,7 @@ export class Emulator {
   private readonly workerFailed: Promise<never>;
   private context: AudioContext | null = null;
   private audioAttached = false;
+  private attaching: Promise<void> | null = null;
   private poweredOn = false;
   version = "";
 
@@ -56,10 +59,9 @@ export class Emulator {
     return this.audioAttached && this.context?.state === "running" ? this.context.sampleRate : null;
   }
 
-  /** The bytes are transferred to the worker. */
+  /** Loads a ROM, powered off. The bytes are transferred to the worker. */
   async loadRom(bytes: Uint8Array): Promise<RomInfo | null> {
     this.poweredOn = false;
-    await this.context?.suspend();
     return this.worker.loadRom(Comlink.transfer(bytes, [bytes.buffer]));
   }
 
@@ -67,52 +69,36 @@ export class Emulator {
     this.controls.buttons = mask;
   }
 
-  /** Call from a user gesture: iOS only lets audio start inside one. */
-  async powerOn(): Promise<void> {
-    // Audio first, synchronously, while the gesture is still active. Never awaited:
-    // a blocked or slow resume() must not stop the game from running.
-    let context: AudioContext | null = null;
+  /**
+   * Starts (or resumes) audio output. Call it from user gestures (any tap or key): iOS
+   * only lets audio start inside one, and the game itself usually starts later, after
+   * a download. Cheap and safe to call repeatedly.
+   */
+  unlockAudio(): void {
     try {
-      context = this.context ??= new AudioContext({
-        latencyHint: "interactive",
-      });
-      context.resume().catch(() => {});
+      const context = (this.context ??= new AudioContext({ latencyHint: "interactive" }));
+      if (context.state !== "running") context.resume().catch(() => {});
       // iOS: play through the ring/silent switch, like a game would.
       const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
-      if (session) session.type = "playback";
+      if (session && session.type !== "playback") session.type = "playback";
+      this.attaching ??= this.attachAudio(context);
     } catch (error) {
       console.error("gamekid: no AudioContext, running without sound", error);
     }
+  }
 
-    // Run now, paced by the wall clock; the worker switches to the audio clock
-    // once sound is actually playing.
+  /** Runs the loaded game. With audio unlocked it's paced by the audio clock, otherwise by the wall clock. */
+  async powerOn(): Promise<void> {
+    this.unlockAudio();
     this.poweredOn = true;
     await this.worker.setRunning(true);
-
-    if (context && !this.audioAttached) {
-      try {
-        await context.audioWorklet.addModule(workletUrl);
-        const processorOptions: ProcessorOptions = { audio: this.audio.sab };
-        const node = new AudioWorkletNode(context, PROCESSOR_NAME, {
-          numberOfInputs: 0,
-          numberOfOutputs: 1,
-          outputChannelCount: [2],
-          processorOptions,
-        });
-        node.connect(context.destination);
-        this.audioAttached = true;
-        context.addEventListener("statechange", () => void this.syncAudio());
-      } catch (error) {
-        console.error("gamekid: audio output failed, running without sound", error);
-      }
-    }
     await this.syncAudio();
   }
 
+  /** Pauses the game. Audio stays unlocked (silent), so powering on later needs no gesture. */
   async powerOff(): Promise<void> {
     this.poweredOn = false;
     await this.worker.setRunning(false);
-    await this.context?.suspend();
   }
 
   async setPageVisible(visible: boolean): Promise<void> {
@@ -133,6 +119,10 @@ export class Emulator {
     await this.worker.reset();
   }
 
+  loadedUrls(): Promise<string[]> {
+    return this.worker.loadedUrls();
+  }
+
   benchmark(frames = 600): Promise<{ msPerFrame: number; speed: number } | null> {
     return this.worker.benchmark(frames);
   }
@@ -144,6 +134,25 @@ export class Emulator {
   } | null {
     const c = this.context;
     return c ? { state: c.state, sampleRate: c.sampleRate, baseLatency: c.baseLatency } : null;
+  }
+
+  private async attachAudio(context: AudioContext): Promise<void> {
+    try {
+      await context.audioWorklet.addModule(WORKLET_URL);
+      const processorOptions: ProcessorOptions = { audio: this.audio.sab };
+      const node = new AudioWorkletNode(context, PROCESSOR_NAME, {
+        numberOfInputs: 0,
+        numberOfOutputs: 1,
+        outputChannelCount: [2],
+        processorOptions,
+      });
+      node.connect(context.destination);
+      this.audioAttached = true;
+      context.addEventListener("statechange", () => void this.syncAudio());
+      await this.syncAudio();
+    } catch (error) {
+      console.error("gamekid: audio output failed, running without sound", error);
+    }
   }
 
   private async syncAudio(): Promise<void> {

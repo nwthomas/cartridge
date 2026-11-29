@@ -6,9 +6,31 @@
     "react/only-export-components": [
       "warn",
       {
-        "allowConstantExport": true
+        "allowConstantExport": true,
+        "allowExportNames": [
+          "metadata",
+          "generateMetadata",
+          "viewport",
+          "generateViewport",
+          "generateStaticParams",
+          "dynamic",
+          "dynamicParams",
+          "revalidate",
+          "fetchCache",
+          "runtime",
+          "preferredRegion",
+          "maxDuration"
+        ]
       }
     ]
   },
-  "ignorePatterns": ["vendor/**", "build/**", "dist/**", "src/core/wasm/**", "emsdk-cache/**"]
+  "ignorePatterns": [
+    "vendor/**",
+    "build/**",
+    "dist/**",
+    "src/core/wasm/**",
+    "emsdk-cache/**",
+    ".next/**",
+    "next-env.d.ts"
+  ]
 }

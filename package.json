@@ -2,36 +2,44 @@
   "name": "gamekid",
   "version": "0.0.0",
   "private": true,
-  "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
+    "dev": "bun run build:worklet && next dev",
+    "build": "bun run build:worklet && next build",
+    "start": "next start",
+    "build:worklet": "bun build src/audio/worklet.ts --outfile public/audio-worklet.js --target browser --minify",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint --deny-warnings",
-    "typecheck": "tsc -b",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
     "test": "bun test ./src",
-    "preview": "vite preview",
     "prepare": "husky"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1179.0",
+    "@aws-sdk/s3-request-presigner": "3.1179.0",
+    "@react-three/drei": "10.7.9",
+    "@react-three/fiber": "9.8.2",
     "@stylexjs/stylex": "0.19.2",
     "comlink": "4.4.2",
+    "next": "16.4.6",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1",
+    "three": "0.187.0"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "@stylexjs/babel-plugin": "0.19.2",
     "@stylexjs/eslint-plugin": "0.19.2",
-    "@stylexjs/unplugin": "0.19.2",
+    "@stylexjs/postcss-plugin": "0.19.2",
     "@types/bun": "1.4.5",
     "@types/node": "26.6.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.3.0",
+    "@types/three": "0.187.0",
     "husky": "9.1.7",
     "oxfmt": "0.80.0",
     "oxlint": "1.94.0",
-    "typescript": "~7.0.2",
-    "vite": "8.4.0"
+    "typescript": "~7.0.2"
   }
 }

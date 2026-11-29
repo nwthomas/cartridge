@@ -86,3 +86,12 @@ roms/
 *.gbc
 *.gba
 *.sav
+
+# --- Next.js ----------------------------------------------------------------------
+
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+# Bundled from src/audio/worklet.ts by `bun run build:worklet` (dev/build run it)
+/public/audio-worklet.js
