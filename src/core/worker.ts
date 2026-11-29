@@ -21,6 +21,15 @@ let running = false;
 let sampleRate: number | null = null; // null = no audio output: pace by wall clock
 let lastTick = 0;
 let wallClockDebt = 0;
+let lastSaveHash = 0;
+
+/** FNV-1a: cheap change detection for save memory (≤ 128 KB). */
+function hashBytes(bytes: Uint8Array | null): number {
+  if (!bytes) return 0;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < bytes.length; i++) h = Math.imul(h ^ bytes[i], 0x01000193);
+  return h >>> 0 || 1;
+}
 
 function step(): void {
   const c = core!;
@@ -71,9 +80,10 @@ const api = {
     return { version: core.version };
   },
 
-  loadRom(bytes: Uint8Array): RomInfo | null {
+  loadRom(bytes: Uint8Array, save: Uint8Array | null): RomInfo | null {
     running = false;
-    const info = core!.loadRom(bytes);
+    const info = core!.loadRom(bytes, save);
+    lastSaveHash = hashBytes(core!.cloneSave());
     loaded = info !== null;
     audio.clear();
     if (info) {
@@ -100,6 +110,19 @@ const api = {
 
   reset(): void {
     core?.reset();
+  },
+
+  /**
+   * The cartridge save, if it changed since the last call (or since loading), else null.
+   * Games write saves at unpredictable moments, so the app polls this every second or so.
+   */
+  takeSave(): Uint8Array | null {
+    if (!loaded) return null;
+    const save = core!.cloneSave();
+    const hash = hashBytes(save);
+    if (!save || hash === lastSaveHash) return null;
+    lastSaveHash = hash;
+    return Comlink.transfer(save, [save.buffer]);
   },
 
   /** Everything this worker loaded (its script, the WASM), for the service worker to cache. */

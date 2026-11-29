@@ -1,7 +1,8 @@
 ; gamekid input/render test ROM for Game Boy (DMG) and Game Boy Color.
 ; Draws a checkerboard. Holding buttons changes the colours:
 ;   DMG: BGP = $E4 XOR joypad-byte   CGB: palette colour 0 = ~joypad-byte
-; Pressing A plays a short beep on square channel 1 (tests the audio path).
+; Pressing A plays a short beep on square channel 1 (tests the audio path) and adds 1
+; to the first byte of battery-backed cartridge RAM (tests save persistence).
 ; joypad byte (1 = held): 7 Down, 6 Up, 5 Left, 4 Right, 3 Start, 2 Select, 1 B, 0 A
 ;
 ; Build: scripts/build-test-roms.sh (rgbfix adds the header; -C marks the GBC build)
@@ -75,6 +76,9 @@ Start:
     ld a, %10010001             ; LCD on, tiles at $8000, BG on
     ldh [rLCDC], a
 
+    ld a, $0A                   ; enable cartridge RAM (MBC1)
+    ld [$0000], a
+
     ld a, $80                   ; APU on
     ldh [rNR52], a
     ld a, $77                   ; full master volume
@@ -122,6 +126,8 @@ Main:
     ldh [rNR13], a
     ld a, $87
     ldh [rNR14], a
+    ld hl, $A000                ; count A presses in save RAM
+    inc [hl]
 .noBeep:
 
 .waitVBlank:

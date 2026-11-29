@@ -11,7 +11,7 @@ import type { RomInfo } from "../core/types";
 import { loadShellColor, saveShellColor, SHELL_COLOR_IDS, SHELL_COLORS, type ShellColorId } from "../device/colors";
 import { Console } from "../device/Console";
 import { installErrorCapture, getErrors } from "../diagnostics/errors";
-import { attachKeyboard } from "../input/keyboard";
+import { attachKeyboard, KEY_LEGEND } from "../input/keyboard";
 import { formatSize, mergeCatalog, type CatalogEntry } from "../library/catalog";
 import {
   deleteLocalRom,
@@ -22,7 +22,9 @@ import {
   saveLocalRom,
 } from "../library/local";
 import { cleanRomName, displayTitle, MAX_ROM_BYTES } from "../library/names";
-import { downloadRom, fetchRemoteRoms, uploadRom } from "../library/remote";
+import { deleteRemoteRom, downloadRom, fetchRemoteRoms, uploadRom } from "../library/remote";
+import { loadSaveFor, SaveSync } from "../library/save-sync";
+import { gameOptions, type GameAction } from "../menu/game-options";
 import { homeItems } from "../menu/home";
 import { menuInputs, moveCursor, pressed, type MenuInput } from "../menu/navigation";
 import { ScreenMenu, type MenuView } from "../menu/ScreenMenu";
@@ -34,8 +36,10 @@ type Screen =
   | { kind: "upload" }
   | { kind: "busy"; title: string; detail: string; progress: number | null }
   | { kind: "message"; title: string; detail: string; tone: "info" | "error"; back: "home" | "games" | "upload" }
-  | { kind: "remove"; entry: CatalogEntry }
+  | { kind: "options"; entry: CatalogEntry }
+  | { kind: "confirm"; entry: CatalogEntry; action: GameAction }
   | { kind: "system" }
+  | { kind: "controls" }
   | { kind: "colors"; original: ShellColorId };
 
 interface Game {
@@ -73,6 +77,8 @@ export function Gamekid() {
   /** Buttons held when a game resumed: kept from the game until released. */
   const suppressed = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
+  /** Persists the running game's save (device + bucket). */
+  const saveSync = useRef<SaveSync | null>(null);
 
   // Latest state for event handlers, which must act synchronously (a file picker or
   // audio can only start inside the user gesture that caused them).
@@ -144,6 +150,7 @@ export function Gamekid() {
     emu.setButtons(0);
     setRunning(false);
     go({ kind: "home" });
+    await saveSync.current?.flush();
   }, [go]);
 
   const play = useCallback(
@@ -161,8 +168,13 @@ export function Gamekid() {
           setScreen({ kind: "busy", title: "Saving", detail: "Keeping a copy on this device…", progress: null });
           await saveLocalRom(entry.name, bytes);
         }
+        // Finish saving whatever was running before replacing it.
+        await saveSync.current?.stop();
+        saveSync.current = null;
+        setScreen({ kind: "busy", title: "Loading save", detail: entry.title, progress: null });
+        const save = await loadSaveFor(entry.name);
         setScreen({ kind: "busy", title: "Starting", detail: entry.title, progress: null });
-        const info = await emu.loadRom(bytes);
+        const info = await emu.loadRom(bytes, save.bytes);
         if (!info) {
           if (downloaded) await deleteLocalRom(entry.name).catch(() => {});
           go({
@@ -174,6 +186,8 @@ export function Gamekid() {
           });
           return;
         }
+        saveSync.current = new SaveSync(emu, entry.name);
+        saveSync.current.start(save.needsUpload);
         await markPlayed(entry.name).catch(() => {});
         setGame({ name: entry.name, title: entry.title, info });
         setBenchmark(null);
@@ -243,6 +257,42 @@ export function Gamekid() {
     setBenchmark(result ? `${result.msPerFrame.toFixed(2)} ms/frame · ${result.speed.toFixed(1)}×` : "no game");
   }, []);
 
+  /** Back to the games list with the cursor on `entry`. */
+  const backToGame = useCallback(
+    (entry: CatalogEntry) => {
+      const index = state.current.library.entries.findIndex((e) => e.name === entry.name);
+      go({ kind: "games" }, Math.max(index, 0));
+    },
+    [go],
+  );
+
+  const runGameAction = useCallback(
+    async (entry: CatalogEntry, action: GameAction) => {
+      if (action === "remove-download") {
+        await deleteLocalRom(entry.name).catch((error: unknown) => console.error("gamekid: remove failed", error));
+        await refreshLibrary();
+        backToGame(entry);
+        return;
+      }
+      go({ kind: "busy", title: "Deleting", detail: entry.title, progress: null });
+      try {
+        await deleteRemoteRom(entry.name);
+        await deleteLocalRom(entry.name).catch(() => {});
+        await refreshLibrary();
+        go({
+          kind: "message",
+          title: "Deleted",
+          detail: `${entry.title} is gone from your library.`,
+          tone: "info",
+          back: "games",
+        });
+      } catch (error) {
+        go({ kind: "message", title: "Can't delete", detail: errorMessage(error), tone: "error", back: "games" });
+      }
+    },
+    [backToGame, go, refreshLibrary],
+  );
+
   // --- Menu --------------------------------------------------------------------------
 
   const pausedTitle = game && !running ? game.title : null;
@@ -264,6 +314,7 @@ export function Gamekid() {
             }
             if (action === "upload") go({ kind: "upload" });
             if (action === "system") go({ kind: "system" });
+            if (action === "controls") go({ kind: "controls" });
             if (action === "colors") {
               const current = state.current.color;
               go({ kind: "colors", original: current }, SHELL_COLOR_IDS.indexOf(current));
@@ -276,7 +327,8 @@ export function Gamekid() {
           if (input === "left" || input === "right")
             setCursor(Math.min(Math.max(index + (input === "left" ? -5 : 5), 0), Math.max(count - 1, 0)));
           if (input === "accept" && lib.entries[index]) void play(lib.entries[index]);
-          if (input === "option" && lib.entries[index]?.local) go({ kind: "remove", entry: lib.entries[index] });
+          if (input === "option" && lib.entries[index] && gameOptions(lib.entries[index]).length > 0)
+            go({ kind: "options", entry: lib.entries[index] });
           if (input === "back") go({ kind: "home" }, 1);
           break;
         }
@@ -296,12 +348,24 @@ export function Gamekid() {
             } else go({ kind: current.back });
           }
           break;
-        case "remove":
-          if (input === "accept") {
-            void deleteLocalRom(current.entry.name).then(refreshLibrary);
-            go({ kind: "games" });
-          }
-          if (input === "back") go({ kind: "games" });
+        case "options": {
+          const options = gameOptions(current.entry);
+          if (input === "up" || input === "down") setCursor(moveCursor(index, input === "up" ? -1 : 1, options.length));
+          if (input === "accept" && options[index])
+            go({ kind: "confirm", entry: current.entry, action: options[index].action });
+          if (input === "back") backToGame(current.entry);
+          break;
+        }
+        case "confirm":
+          if (input === "accept") void runGameAction(current.entry, current.action);
+          if (input === "back") go({ kind: "options", entry: current.entry });
+          break;
+        case "controls":
+          if (input === "accept" || input === "back")
+            go(
+              { kind: "home" },
+              items.findIndex((i) => i.action === "controls"),
+            );
           break;
         case "system":
           if (input === "accept") void runBenchmark();
@@ -338,7 +402,7 @@ export function Gamekid() {
           break;
       }
     },
-    [go, play, refreshLibrary, resume, runBenchmark],
+    [backToGame, go, play, refreshLibrary, resume, runBenchmark, runGameAction],
   );
 
   // --- Input -------------------------------------------------------------------------
@@ -375,16 +439,24 @@ export function Gamekid() {
       if (state.current.running) void pause();
       else handleMenu("back");
     };
-    const onVisibility = () => void state.current.emulator?.setPageVisible(document.visibilityState === "visible");
+    const onVisibility = () => {
+      const visible = document.visibilityState === "visible";
+      void state.current.emulator?.setPageVisible(visible);
+      // iOS may never wake a backgrounded app: save now.
+      if (!visible) void saveSync.current?.flush();
+    };
+    const onPageHide = () => void saveSync.current?.flush();
     window.addEventListener("keydown", onKey);
     window.addEventListener("pointerup", unlock, true);
     window.addEventListener("click", unlock, true);
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("pointerup", unlock, true);
       window.removeEventListener("click", unlock, true);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPageHide);
     };
   }, [handleMenu, pause]);
 
@@ -502,7 +574,7 @@ function menuView({
           detail: formatSize(entry.size),
         })),
         cursor,
-        hints: "A play · B back · SELECT remove download",
+        hints: "A play · B back · SELECT options",
         empty: library.loading
           ? "Loading…"
           : library.remoteError
@@ -527,13 +599,36 @@ function menuView({
         tone: screen.tone,
         hints: "A / B continue",
       };
-    case "remove":
+    case "options":
       return {
-        kind: "message",
-        title: "Remove download?",
-        detail: `${screen.entry.title} will be removed from this device${screen.entry.remote ? " (it stays in your library)" : ""}.`,
-        tone: "info",
-        hints: "A remove · B cancel",
+        kind: "list",
+        title: screen.entry.title,
+        items: gameOptions(screen.entry).map((option) => ({ label: option.label })),
+        cursor,
+        hints: "A choose · B back",
+      };
+    case "confirm":
+      return screen.action === "delete"
+        ? {
+            kind: "message",
+            title: "Delete game?",
+            detail: `${screen.entry.title} will be permanently deleted from your library${screen.entry.local ? " and this device" : ""}. This can't be undone.`,
+            tone: "error",
+            hints: "A delete · B cancel",
+          }
+        : {
+            kind: "message",
+            title: "Remove download?",
+            detail: `${screen.entry.title} will be removed from this device${screen.entry.remote ? " (it stays in your library)" : ""}.`,
+            tone: "info",
+            hints: "A remove · B cancel",
+          };
+    case "controls":
+      return {
+        kind: "info",
+        title: "Controls",
+        rows: [...KEY_LEGEND.map(([keys, button]): [string, string] => [button, keys]), ["Menu", "Escape"]],
+        hints: "Touch: tap and slide on the buttons · B back",
       };
     case "system":
       return { kind: "info", title: "System", rows: rows(), hints: "A benchmark game · B back" };

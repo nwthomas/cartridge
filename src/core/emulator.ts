@@ -60,9 +60,15 @@ export class Emulator {
   }
 
   /** Loads a ROM, powered off. The bytes are transferred to the worker. */
-  async loadRom(bytes: Uint8Array): Promise<RomInfo | null> {
+  async loadRom(bytes: Uint8Array, save: Uint8Array | null = null): Promise<RomInfo | null> {
     this.poweredOn = false;
-    return this.worker.loadRom(Comlink.transfer(bytes, [bytes.buffer]));
+    const transfers = save ? [bytes.buffer, save.buffer] : [bytes.buffer];
+    return this.worker.loadRom(Comlink.transfer(bytes, transfers), save);
+  }
+
+  /** The game's save if it changed since the last call, else null. */
+  takeSave(): Promise<Uint8Array | null> {
+    return this.worker.takeSave();
   }
 
   setButtons(mask: ButtonMask): void {

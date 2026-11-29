@@ -80,3 +80,6 @@ emcc "${OPT[@]}" \
   --emit-tsd mgba.d.ts
 
 ls -lh "$OUT"
+
+# Editor support: compile_commands.json for native/ (gitignored, machine-specific).
+"$ROOT/scripts/compile-db.sh"

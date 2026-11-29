@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import type { FrameBuffer } from "../core/shared";
 import { Button, type System } from "../core/types";
-import { BUTTON_GRAY, SHELL_COLORS, type ShellColorId } from "./colors";
+import { SHELL_COLORS, type ShellColorId } from "./colors";
 import { dpadMask, faceMask } from "./layout";
 
 interface Props {
@@ -53,10 +53,7 @@ export function Console({ frames, system, showGame, held, color, onTouchMask, on
   return (
     <div {...stylex.props(styles.root)}>
       <div
-        {...stylex.props(
-          styles.device,
-          styles.palette(palette.shell, BUTTON_GRAY.face, BUTTON_GRAY.pressed, palette.ink),
-        )}
+        {...stylex.props(styles.device, styles.palette(palette.shell, palette.control, palette.pressed, palette.ink))}
       >
         <div {...stylex.props(styles.top)}>
           <div {...stylex.props(styles.screen(aspect))} data-testid="screen">
@@ -322,7 +319,7 @@ const styles = stylex.create({
     display: "grid",
     placeItems: "center",
     backgroundColor: "var(--gk-control)",
-    color: "#5d5e66",
+    color: "var(--gk-shell)",
     fontFamily: "system-ui, -apple-system, sans-serif",
     fontWeight: 800,
     fontSize: "3.4cqw",
@@ -394,7 +391,7 @@ const styles = stylex.create({
     placeItems: "center",
     borderRadius: "50%",
     backgroundColor: "var(--gk-control)",
-    color: "#5d5e66",
+    color: "var(--gk-shell)",
     fontFamily: "system-ui, -apple-system, sans-serif",
     fontWeight: 800,
     fontSize: "4.6cqw",

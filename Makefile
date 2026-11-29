@@ -1,4 +1,4 @@
-.PHONY: build check clean core core-check core-debug dev fmt fmt-check fmt-c fmt-check-c fmt-ts fmt-check-ts help i install lint lint-c lint-ts preview s3-cors test test-roms typecheck
+.PHONY: build check clean compile-db core core-check core-debug dev fmt fmt-check fmt-c fmt-check-c fmt-ts fmt-check-ts help i install lint lint-c lint-ts preview s3-cors test test-roms typecheck
 
 CORE := src/core/wasm/mgba.js
 ENSURE_CORE = @test -f $(CORE) || $(MAKE) core
@@ -13,6 +13,9 @@ build: ## Build the production Next.js app into .next/ (builds the core first if
 
 clean: ## Remove build output (native build dir, .next/); keeps the committed core
 	rm -rf build .next dist
+
+compile-db: ## Write compile_commands.json so editors find the C headers (also run by `make core`)
+	./scripts/compile-db.sh
 
 core: ## Compile the mGBA core + C glue to WebAssembly (release, -O3)
 	./scripts/build-core.sh release

@@ -45,6 +45,11 @@ export async function fetchRemoteRoms(): Promise<RemoteRom[]> {
   return (await api<{ roms: RemoteRom[] }>("/api/roms")).roms;
 }
 
+/** Permanently deletes a ROM from the bucket. */
+export async function deleteRemoteRom(name: string): Promise<void> {
+  await api<{ deleted: string }>(`/api/roms?name=${encodeURIComponent(name)}`, { method: "DELETE" });
+}
+
 /** Uploads a ROM file to the bucket. Returns the name it was stored under. */
 export async function uploadRom(file: File, onProgress?: Progress): Promise<string> {
   const { name, uploadUrl } = await api<{ name: string; uploadUrl: string }>("/api/roms", {
@@ -117,4 +122,44 @@ async function fetchBytes(url: string, onProgress?: Progress): Promise<Uint8Arra
     offset += chunk.byteLength;
   }
   return bytes;
+}
+
+// --- Saves -----------------------------------------------------------------------
+
+export interface RemoteSaveLink {
+  etag: string | null;
+  lastModified: number;
+  url: string;
+}
+
+/** The bucket's save for a ROM, or null if there isn't one. */
+export async function fetchRemoteSave(name: string): Promise<RemoteSaveLink | null> {
+  return (await api<{ save: RemoteSaveLink | null }>(`/api/saves?name=${encodeURIComponent(name)}`)).save;
+}
+
+export async function downloadSave(link: RemoteSaveLink): Promise<Uint8Array> {
+  return withRetry(() => fetchBytes(link.url));
+}
+
+/** Uploads a save. Returns its new ETag when the storage exposes it (CORS), else null. */
+export async function uploadSave(name: string, bytes: Uint8Array): Promise<string | null> {
+  const { uploadUrl } = await api<{ uploadUrl: string }>("/api/saves", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  return withRetry(async () => {
+    let response: Response;
+    try {
+      response = await fetch(uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: new Blob([bytes as Uint8Array<ArrayBuffer>]),
+      });
+    } catch {
+      throw new RemoteError("Save upload failed: storage unreachable", 0);
+    }
+    if (!response.ok) throw new RemoteError(`Save upload failed (storage said ${response.status})`, response.status);
+    return response.headers.get("ETag");
+  });
 }

@@ -1,4 +1,4 @@
-export type HomeAction = "resume" | "play" | "upload" | "colors" | "system";
+export type HomeAction = "resume" | "play" | "upload" | "colors" | "controls" | "system";
 
 export interface HomeItem {
   action: HomeAction;
@@ -13,6 +13,7 @@ export function homeItems(pausedGameTitle: string | null): HomeItem[] {
     { action: "play", label: "Play a game" },
     { action: "upload", label: "Upload a game" },
     { action: "colors", label: "Shell color" },
+    { action: "controls", label: "Controls" },
     { action: "system", label: "System info" },
   );
   return items;

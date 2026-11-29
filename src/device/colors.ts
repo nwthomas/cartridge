@@ -1,23 +1,24 @@
-// Flat shell colours, after the Game Boy Color's lineup; `ink` is the colour for printed
-// labels on that shell. Buttons are the same light gray plastic on every shell, like a GBA.
+// Flat shell colours, after the Game Boy Color's lineup. `control` tints the buttons on
+// that shell (light on dark shells, dark on light ones, for contrast), `pressed` is their
+// held state, `ink` the colour for printed labels.
 export interface ShellColor {
   name: string;
   shell: string;
+  control: string;
+  pressed: string;
   ink: string;
 }
 
-export const BUTTON_GRAY = { face: "#b8b9bf", pressed: "#97989f", text: "#5d5e66" } as const;
-
 export const SHELL_COLORS = {
-  grape: { name: "Grape", shell: "#6b4fd8", ink: "#ded6ff" },
-  lavender: { name: "Lavender", shell: "#8784ee", ink: "#eeedff" },
-  berry: { name: "Berry", shell: "#e0245e", ink: "#ffd3df" },
-  dandelion: { name: "Dandelion", shell: "#f5c21b", ink: "#7a5c00" },
-  kiwi: { name: "Kiwi", shell: "#9ccc2b", ink: "#3f5600" },
-  teal: { name: "Teal", shell: "#12a9bd", ink: "#d4f6fa" },
-  atomic: { name: "Atomic Purple", shell: "#5a4c86", ink: "#d6cff0" },
-  black: { name: "Black", shell: "#26262b", ink: "#a6a6b0" },
-  white: { name: "White", shell: "#e9e9ec", ink: "#7d7d86" },
+  grape: { name: "Grape", shell: "#6b4fd8", control: "#d6cdfc", pressed: "#ab9cf2", ink: "#f1edff" },
+  lavender: { name: "Lavender", shell: "#8784ee", control: "#e6e5fe", pressed: "#bdbbf8", ink: "#ffffff" },
+  berry: { name: "Berry", shell: "#e0245e", control: "#fcc9d7", pressed: "#f28aa7", ink: "#fff1f5" },
+  dandelion: { name: "Dandelion", shell: "#f5c21b", control: "#6e5510", pressed: "#4c3a08", ink: "#5a4400" },
+  kiwi: { name: "Kiwi", shell: "#9ccc2b", control: "#4b6512", pressed: "#34470b", ink: "#2f4100" },
+  teal: { name: "Teal", shell: "#12a9bd", control: "#c9f0f5", pressed: "#86d9e4", ink: "#f0fcfd" },
+  atomic: { name: "Atomic Purple", shell: "#5a4c86", control: "#d3ccec", pressed: "#a99fd3", ink: "#efeafc" },
+  black: { name: "Black", shell: "#26262b", control: "#9a9aa4", pressed: "#74747d", ink: "#d0d0d8" },
+  white: { name: "White", shell: "#e9e9ec", control: "#5f5f68", pressed: "#45454c", ink: "#55555d" },
 } as const satisfies Record<string, ShellColor>;
 
 export type ShellColorId = keyof typeof SHELL_COLORS;

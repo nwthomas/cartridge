@@ -36,6 +36,7 @@ static struct mAudioResampler resampler;
 static bool audioReady = false;
 static int16_t pcm[GK_AUDIO_FRAMES * GK_AUDIO_CHANNELS];
 static float pcmFloat[GK_AUDIO_FRAMES * GK_AUDIO_CHANNELS];
+static void* saveCopy = NULL;
 
 EMSCRIPTEN_KEEPALIVE const char* gk_version(void) {
   return projectVersion;
@@ -54,7 +55,11 @@ EMSCRIPTEN_KEEPALIVE void gk_unload(void) {
   }
 }
 
-EMSCRIPTEN_KEEPALIVE int gk_load_rom(const void* data, size_t size) {
+// Loads a ROM and, optionally, its cartridge save (`save` may be NULL). Both buffers are
+// copied, so the caller can free them afterwards. Returns the platform, or
+// GK_PLATFORM_NONE on failure.
+EMSCRIPTEN_KEEPALIVE int gk_load_rom(const void* data, size_t size, const void* save,
+                                     size_t saveSize) {
   gk_unload();
 
   struct VFile* rom = VFileMemChunk(data, size);
@@ -97,7 +102,9 @@ EMSCRIPTEN_KEEPALIVE int gk_load_rom(const void* data, size_t size) {
     return GK_PLATFORM_NONE;
   }
 
-  core->loadSave(core, VFileMemChunk(NULL, 0));
+  // A growable in-memory save file, seeded with the stored save. Loading it here (rather
+  // than restoring later) lets mGBA detect the save type from the file's size.
+  core->loadSave(core, VFileMemChunk(saveSize ? save : NULL, saveSize));
 
   core->setAudioBufferSize(core, GK_CORE_AUDIO_FRAMES);
   if (audioReady) {
@@ -211,4 +218,20 @@ EMSCRIPTEN_KEEPALIVE size_t gk_audio_pull(void) {
 
 EMSCRIPTEN_KEEPALIVE const float* gk_audio_samples(void) {
   return pcmFloat;
+}
+
+// Copies the cartridge save (battery SRAM / Flash / EEPROM) into a buffer readable via
+// gk_save_data(). Returns its size, 0 when the game has no save memory (yet).
+EMSCRIPTEN_KEEPALIVE size_t gk_save_clone(void) {
+  free(saveCopy);
+  saveCopy = NULL;
+  if (!core) {
+    return 0;
+  }
+  return core->savedataClone(core, &saveCopy);
+}
+
+// The buffer filled by the last gk_save_clone(). Valid until the next call.
+EMSCRIPTEN_KEEPALIVE const void* gk_save_data(void) {
+  return saveCopy;
 }

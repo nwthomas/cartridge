@@ -11,7 +11,10 @@ export interface Frame {
 
 export interface Core {
   readonly version: string;
-  loadRom(bytes: Uint8Array): RomInfo | null;
+  /** Loads a ROM and its stored cartridge save, if any (both copied). Null if not a ROM. */
+  loadRom(bytes: Uint8Array, save?: Uint8Array | null): RomInfo | null;
+  /** A copy of the cartridge save memory, or null if the game has none (yet). */
+  cloneSave(): Uint8Array | null;
   runFrame(): void;
   setButtons(mask: ButtonMask): void;
   reset(): void;
@@ -31,11 +34,13 @@ export async function loadCore(): Promise<Core> {
   return {
     version,
 
-    loadRom(bytes) {
+    loadRom(bytes, save) {
       const ptr = m._malloc(bytes.byteLength);
+      const savePtr = save?.byteLength ? m._malloc(save.byteLength) : 0;
       try {
         m.HEAPU8.set(bytes, ptr);
-        const platform = m._gk_load_rom(ptr, bytes.byteLength);
+        if (save && savePtr) m.HEAPU8.set(save, savePtr);
+        const platform = m._gk_load_rom(ptr, bytes.byteLength, savePtr, savePtr ? save!.byteLength : 0);
         if (platform < 0) return null;
         const system: System = platform === Platform.GBA ? "gba" : m._gk_is_cgb() ? "gbc" : "gb";
         return {
@@ -46,7 +51,14 @@ export async function loadCore(): Promise<Core> {
         };
       } finally {
         m._free(ptr);
+        if (savePtr) m._free(savePtr);
       }
+    },
+
+    cloneSave() {
+      const size = m._gk_save_clone();
+      if (!size) return null;
+      return m.HEAPU8.slice(m._gk_save_data(), m._gk_save_data() + size);
     },
 
     runFrame: () => m._gk_run_frame(),

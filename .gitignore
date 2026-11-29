@@ -81,7 +81,7 @@ compile_commands.json
 # --- ROMs and saves -------------------------------------------------------------
 
 # My own ROMs and saves stay local
-roms/
+/roms/
 *.gb
 *.gbc
 *.gba

@@ -3,10 +3,18 @@
 // go straight to storage (serverless functions cap request bodies at a few MB, and GBA
 // ROMs are up to 32 MB). The bucket needs CORS for the app's origin: `make s3-cors`.
 import "server-only";
-import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { RemoteRom } from "../library/catalog";
 import { keyForName, nameForKey, ROM_PREFIX } from "../library/names";
+import { saveKeyForName } from "../library/saves";
 
 const URL_TTL_S = 15 * 60;
 
@@ -86,4 +94,40 @@ export async function presignDownload(name: string): Promise<string> {
   return getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: keyForName(name) }), {
     expiresIn: URL_TTL_S,
   });
+}
+
+/** Permanently removes a ROM from the bucket. Deleting a name that isn't there succeeds too. */
+export async function deleteRom(name: string): Promise<void> {
+  const { client, bucket } = getStorage();
+  await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: keyForName(name) }));
+}
+
+export interface RemoteSave {
+  etag: string | null;
+  lastModified: number;
+  url: string;
+}
+
+/** The bucket's copy of a game's save, with a download URL, or null if there's none. */
+export async function findSave(romName: string): Promise<RemoteSave | null> {
+  const { client, bucket } = getStorage();
+  const Key = saveKeyForName(romName);
+  try {
+    const head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key }));
+    const url = await getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key }), { expiresIn: URL_TTL_S });
+    return { etag: head.ETag ?? null, lastModified: head.LastModified?.getTime() ?? 0, url };
+  } catch (error) {
+    const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+    if (status === 404) return null;
+    throw error;
+  }
+}
+
+export async function presignSaveUpload(romName: string): Promise<string> {
+  const { client, bucket } = getStorage();
+  return getSignedUrl(
+    client,
+    new PutObjectCommand({ Bucket: bucket, Key: saveKeyForName(romName), ContentType: "application/octet-stream" }),
+    { expiresIn: URL_TTL_S },
+  );
 }
