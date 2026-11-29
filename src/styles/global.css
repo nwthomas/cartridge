@@ -1,0 +1,18 @@
+/* Minimal reset. Component styles live in StyleX; this file also gives the
+   StyleX plugin a CSS asset to append its output to in production builds. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: #111114;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
