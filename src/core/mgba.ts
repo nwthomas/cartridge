@@ -48,7 +48,12 @@ export async function loadCore(): Promise<Core> {
         const platform = m._gk_load_rom(ptr, bytes.byteLength)
         if (platform < 0) return null
         const system: System = platform === Platform.GBA ? 'gba' : m._gk_is_cgb() ? 'gbc' : 'gb'
-        return { system, title: str(m._gk_title()).trim(), width: m._gk_width(), height: m._gk_height() }
+        return {
+          system,
+          title: str(m._gk_title()).trim(),
+          width: m._gk_width(),
+          height: m._gk_height(),
+        }
       } finally {
         m._free(ptr)
       }

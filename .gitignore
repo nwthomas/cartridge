@@ -5,8 +5,8 @@
 /dist-ssr
 # Native build of mGBA (regenerate with `make core`)
 /build
-# Generated core, imported by the app (regenerate with `make core`)
-/src/core/wasm/
+# src/core/wasm/ (the built core) IS committed: Vercel can't run Emscripten, so
+# deploys use the checked-in mgba.js/.wasm. Rebuild with `make core` and commit.
 # Emscripten that CI caches inside the checkout (setup-emsdk)
 /emsdk-cache/
 
@@ -86,7 +86,3 @@ roms/
 *.gbc
 *.gba
 *.sav
-
-# --- Local HTTPS certificates (scripts/lan-cert.sh) -------------------------------
-
-.certs/

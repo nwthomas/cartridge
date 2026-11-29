@@ -1,0 +1,4 @@
+# Built by `make core` and committed so Vercel can deploy without Emscripten.
+# Collapsed in GitHub diffs; the .wasm is binary.
+src/core/wasm/** linguist-generated=true
+src/core/wasm/*.wasm binary

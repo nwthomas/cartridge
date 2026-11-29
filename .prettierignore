@@ -1,0 +1,7 @@
+# The repo formats with oxfmt (`make fmt`); this only stops editor Prettier plugins from
+# rewriting generated or vendored files. src/core/wasm/ must stay byte-identical to
+# `make core` output, or CI's core-check fails.
+src/core/wasm/
+vendor/
+build/
+dist/

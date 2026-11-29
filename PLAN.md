@@ -11,7 +11,7 @@ A private web app for playing my own homebrew **Game Boy, Game Boy Color and Gam
 | Core integration | Build `libmgba` myself and add a thin C glue layer over mGBA's `mCore` API. I won't use the prebuilt mGBA web frontend, because it owns the canvas and main loop, and this app needs a headless core in a worker. |
 | Primary target | An iPhone PWA: touch first, keyboard/gamepad as extras |
 | Shells | Two 3D shells in React Three Fiber, chosen automatically from the ROM: a **portrait GBC-style** shell for GB/GBC and a **landscape GBA-style** shell for GBA |
-| Hosting/auth | Decide later. Build on localhost (plus LAN/tunnel HTTPS for phone testing) |
+| Hosting/auth | **Vercel** via its GitHub integration. The built core (`src/core/wasm/`) is committed because Vercel can't run Emscripten; CI's `make core-check` keeps it byte-identical to the source. Auth: decide in phase 8. |
 | Stack | Vite + React + TypeScript, bun, Comlink, Web Worker, AudioWorklet |
 | Styling | **StyleX** for all DOM UI: menus, ROM library, power switch, touch overlays, hints. It compiles to atomic CSS through the Vite plugin, so it costs nothing at runtime. The 3D shells get their look from 3D materials, not CSS. |
 | Caching | Load fast after the first visit: a service worker precaches everything, assets are fingerprinted and cached forever, ROMs live in OPFS, and the last session resumes instantly. See **Caching & fast loads** below. |
@@ -135,14 +135,8 @@ roms/          built test ROMs + my own ROMs (gitignored)
 - **Done when:** sound is clean for 10+ minutes on a 120 Hz screen with no drift or crackle, for both a GB and a GBA game.
 
 ### 3. Phone testing loop (do this early)
-- HTTPS on the LAN with mkcert (`make dev-lan`), so the iPhone gets SAB and audio. LAN-only on purpose: a public tunnel would expose the dev server, including `roms/`.
+- Test on the iPhone against a real Vercel deployment (HTTPS, COOP/COEP from `vercel.json`).
 - On-device **Diagnostics** panel (the phone has no console): capability checks, audio state, captured errors, a benchmark of the loaded ROM, and in dev one-tap loading of the test ROMs.
-
-**Phone setup (once):**
-1. `open "$(mkcert -CAROOT)"` and AirDrop `rootCA.pem` to the iPhone.
-2. iPhone: Settings → Profile Downloaded → Install.
-3. iPhone: Settings → General → About → Certificate Trust Settings → turn on full trust for the mkcert root.
-4. On the Mac, run `make dev-lan` (instead of `make dev`; Vite allows one dev server per project) and open the printed `https://<LAN IP>:5173` or `https://<LocalHostName>.local:5173` in Safari on the iPhone.
 - Check `crossOriginIsolated` on iOS Safari, audio unlock, and **GBA performance**. GBA is about 4× the CPU work of GB, and WASM has no JIT, so check for frame drops and battery drain.
 - **Done when:** phase 2 runs at full speed on the iPhone for all three systems.
 

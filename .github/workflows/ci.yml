@@ -32,8 +32,10 @@ jobs:
       - name: Install tools
         run: brew install llvm ninja
       - run: bun install --frozen-lockfile
-      # Linting the C glue and type-checking the app both need the configured core
-      - run: make core
+      # Linting the C glue and type-checking the app both need the configured core.
+      # Vercel deploys the committed core (it can't run Emscripten), so the rebuilt
+      # core must match it byte for byte (builds are deterministic with a pinned emsdk).
+      - run: make core-check
       - run: make fmt-check
       - run: make lint
       - run: make typecheck
