@@ -39,21 +39,31 @@ const client = new S3Client({
   forcePathStyle: process.env.S3_FORCE_PATH_STYLE?.trim().toLowerCase() !== "false",
 });
 
-await client.send(
-  new PutBucketCorsCommand({
-    Bucket: bucket,
-    CORSConfiguration: {
-      CORSRules: [
-        {
-          AllowedOrigins: origins,
-          AllowedMethods: ["GET", "HEAD", "PUT"],
-          AllowedHeaders: ["content-type"],
-          ExposeHeaders: ["ETag", "Content-Length"],
-          MaxAgeSeconds: 3600,
-        },
-      ],
-    },
-  }),
-);
+try {
+  await client.send(
+    new PutBucketCorsCommand({
+      Bucket: bucket,
+      CORSConfiguration: {
+        CORSRules: [
+          {
+            AllowedOrigins: origins,
+            AllowedMethods: ["GET", "HEAD", "PUT"],
+            AllowedHeaders: ["content-type"],
+            ExposeHeaders: ["ETag", "Content-Length"],
+            MaxAgeSeconds: 3600,
+          },
+        ],
+      },
+    }),
+  );
+} catch (error) {
+  if (error instanceof Error && error.name === "NotImplemented") {
+    console.error(
+      `s3-cors: this provider doesn't support setting CORS through the API (MinIO, for example, allows every origin by default). Configure CORS for ${origins.join(", ")} in its console instead.`,
+    );
+    process.exit(1);
+  }
+  throw error;
+}
 const current = await client.send(new GetBucketCorsCommand({ Bucket: bucket }));
 console.log(`s3-cors: ${bucket} now allows`, JSON.stringify(current.CORSRules, null, 2));

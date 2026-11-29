@@ -1,4 +1,4 @@
-.PHONY: build check clean core core-check core-debug dev fmt fmt-check fmt-c fmt-check-c fmt-ts fmt-check-ts help install lint lint-c lint-ts preview test test-roms typecheck
+.PHONY: build check clean core core-check core-debug dev fmt fmt-check fmt-c fmt-check-c fmt-ts fmt-check-ts help i install lint lint-c lint-ts preview s3-cors test test-roms typecheck
 
 CORE := src/core/wasm/mgba.js
 ENSURE_CORE = @test -f $(CORE) || $(MAKE) core
@@ -7,12 +7,12 @@ CLANG_FORMAT ?= $(if $(shell command -v xcrun),xcrun clang-format,clang-format)
 
 check: fmt-check lint typecheck test ## Run everything CI runs (needs the core: make core)
 
-build: ## Build the production app into dist/ (builds the core first if missing)
+build: ## Build the production Next.js app into .next/ (builds the core first if missing)
 	$(ENSURE_CORE)
 	bun run build
 
-clean: ## Remove build output (native build dir, dist/); keeps the committed core
-	rm -rf build dist
+clean: ## Remove build output (native build dir, .next/); keeps the committed core
+	rm -rf build .next dist
 
 core: ## Compile the mGBA core + C glue to WebAssembly (release, -O3)
 	./scripts/build-core.sh release
@@ -43,15 +43,14 @@ fmt-check-ts: ## Check TypeScript formatting with oxfmt
 fmt-ts: ## Format TypeScript (and JSON, HTML, CSS) with oxfmt
 	bun run fmt
 
-dev: ## Start the Vite dev server with COOP/COEP headers (builds the core first if missing)
+dev: ## Start the Next.js dev server on :3000 (builds the core first if missing)
 	$(ENSURE_CORE)
 	bun run dev
 
-
 help: ## List available commands
-	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z0-9_ -]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
-install: ## Install JS dependencies and fetch the mGBA submodule
+install i: ## Install JS dependencies and fetch the mGBA submodule
 	git submodule update --init vendor/mgba
 	bun install
 
@@ -63,8 +62,11 @@ lint-c: ## Compile native/ strictly and run clang-tidy on it (needs emsdk, brew 
 lint-ts: ## Lint TypeScript with oxlint, warnings as errors
 	bun run lint
 
-preview: ## Serve the production build locally with COOP/COEP headers
-	bun run preview
+preview: ## Serve the production build locally (run `make build` first)
+	bun run start
+
+s3-cors: ## Allow the app's origins to upload/download ROMs in the bucket, e.g. ORIGINS="https://my.app http://localhost:3000"
+	bun scripts/s3-cors.ts $(ORIGINS)
 
 test: ## Run the unit tests with bun test
 	bun run test

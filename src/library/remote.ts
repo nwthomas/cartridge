@@ -14,6 +14,20 @@ export class RemoteError extends Error {
 
 export type Progress = (fraction: number) => void;
 
+const RETRIES = 2;
+
+/** Retries network-level failures (status 0: dropped connection, flaky Wi-Fi), never HTTP errors. */
+async function withRetry<T>(attempt: () => Promise<T>): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await attempt();
+    } catch (error) {
+      if (!(error instanceof RemoteError) || error.status !== 0 || i >= RETRIES) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 500 * (i + 1)));
+    }
+  }
+}
+
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
@@ -39,9 +53,15 @@ export async function uploadRom(file: File, onProgress?: Progress): Promise<stri
     body: JSON.stringify({ name: file.name, size: file.size }),
   });
   // XMLHttpRequest, not fetch: fetch has no upload progress.
-  await new Promise<void>((resolve, reject) => {
+  await withRetry(() => put(uploadUrl, file, onProgress));
+  onProgress?.(1);
+  return name;
+}
+
+function put(url: string, file: File, onProgress?: Progress): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("PUT", uploadUrl);
+    xhr.open("PUT", url);
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
     xhr.onload = () =>
@@ -52,13 +72,17 @@ export async function uploadRom(file: File, onProgress?: Progress): Promise<stri
       reject(new RemoteError("Upload failed: storage unreachable or CORS not set up (make s3-cors)", 0));
     xhr.send(file);
   });
-  onProgress?.(1);
-  return name;
 }
 
 /** Downloads a ROM from the bucket. */
 export async function downloadRom(name: string, onProgress?: Progress): Promise<Uint8Array> {
   const { url } = await api<{ url: string }>(`/api/roms/url?name=${encodeURIComponent(name)}`);
+  const bytes = await withRetry(() => fetchBytes(url, onProgress));
+  onProgress?.(1);
+  return bytes;
+}
+
+async function fetchBytes(url: string, onProgress?: Progress): Promise<Uint8Array> {
   let response: Response;
   try {
     response = await fetch(url, { mode: "cors", cache: "no-store" });
@@ -73,18 +97,24 @@ export async function downloadRom(name: string, onProgress?: Progress): Promise<
   const chunks: Uint8Array[] = [];
   let received = 0;
   for (;;) {
-    const { done, value } = await reader.read();
+    let chunk: ReadableStreamReadResult<Uint8Array>;
+    try {
+      chunk = await reader.read();
+    } catch {
+      throw new RemoteError("Download was interrupted", 0);
+    }
+    const { done, value } = chunk;
     if (done) break;
     chunks.push(value);
     received += value.byteLength;
     if (total) onProgress?.(received / total);
   }
+  if (total && received !== total) throw new RemoteError("Download was cut off", 0);
   const bytes = new Uint8Array(received);
   let offset = 0;
   for (const chunk of chunks) {
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  onProgress?.(1);
   return bytes;
 }

@@ -123,6 +123,7 @@ const api = {
     const f = c.frame();
     frames.publish(f.pixels, f.stride, f.width, f.height);
     audio.clear();
+    audio.resetStats(); // the ring ran dry while benchmarking; that's not a real underrun
     wallClockDebt = 0;
     running = wasRunning;
     return { msPerFrame, speed: FRAME_MS / msPerFrame };
