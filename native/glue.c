@@ -6,9 +6,12 @@
 // anything marked EMSCRIPTEN_KEEPALIVE with that prefix).
 
 #include <emscripten/emscripten.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include <mgba-util/audio-buffer.h>
+#include <mgba-util/audio-resampler.h>
 #include <mgba-util/vfs.h>
 #include <mgba/core/config.h>
 #include <mgba/core/core.h>
@@ -26,8 +29,20 @@ enum {
   GK_PLATFORM_GBA = 1,
 };
 
+// Audio: the core's native-rate output (131072 Hz for GB, usually 32768 Hz for GBA) is
+// resampled to the AudioContext rate, then handed to JS as interleaved stereo floats.
+#define GK_AUDIO_CHANNELS 2
+#define GK_AUDIO_FRAMES 8192      // resampled frames held between pulls
+#define GK_CORE_AUDIO_FRAMES 8192 // core-side buffer; GB makes ~2200 frames per video frame
+
 static struct mCore* core = NULL;
 static mColor* video = NULL;
+
+static struct mAudioBuffer audioOut;
+static struct mAudioResampler resampler;
+static bool audioReady = false;
+static int16_t pcm[GK_AUDIO_FRAMES * GK_AUDIO_CHANNELS];
+static float pcmFloat[GK_AUDIO_FRAMES * GK_AUDIO_CHANNELS];
 
 EMSCRIPTEN_KEEPALIVE const char* gk_version(void) {
   return projectVersion;
@@ -93,6 +108,11 @@ EMSCRIPTEN_KEEPALIVE int gk_load_rom(const void* data, size_t size) {
 
   // A growable in-memory save file. Phase 4 swaps in persisted bytes.
   core->loadSave(core, VFileMemChunk(NULL, 0));
+
+  core->setAudioBufferSize(core, GK_CORE_AUDIO_FRAMES);
+  if (audioReady) {
+    mAudioBufferClear(&audioOut);
+  }
 
   core->reset(core);
 
@@ -174,4 +194,39 @@ EMSCRIPTEN_KEEPALIVE const char* gk_title(void) {
 
 EMSCRIPTEN_KEEPALIVE int gk_frame_counter(void) {
   return core ? (int) core->frameCounter(core) : 0;
+}
+
+// Sets the output sample rate (the AudioContext's). Safe to call again to change it.
+EMSCRIPTEN_KEEPALIVE void gk_audio_init(unsigned sampleRate) {
+  if (audioReady) {
+    mAudioResamplerDeinit(&resampler);
+    mAudioBufferDeinit(&audioOut);
+  }
+  mAudioBufferInit(&audioOut, GK_AUDIO_FRAMES, GK_AUDIO_CHANNELS);
+  mAudioResamplerInit(&resampler, mINTERPOLATOR_SINC);
+  mAudioResamplerSetDestination(&resampler, &audioOut, sampleRate);
+  audioReady = true;
+}
+
+// Resamples everything the core produced since the last pull. Returns the number of
+// stereo frames now in gk_audio_samples(). Call after every gk_run_frame, even when the
+// output is discarded, so the core's buffer never fills.
+EMSCRIPTEN_KEEPALIVE size_t gk_audio_pull(void) {
+  if (!core || !audioReady) {
+    return 0;
+  }
+  // The GBA rate can change at runtime (games pick their own sample interval).
+  mAudioResamplerSetSource(&resampler, core->getAudioBuffer(core), core->audioSampleRate(core),
+                           true);
+  mAudioResamplerProcess(&resampler);
+  size_t frames = mAudioBufferRead(&audioOut, pcm, GK_AUDIO_FRAMES);
+  for (size_t i = 0; i < frames * GK_AUDIO_CHANNELS; i++) {
+    pcmFloat[i] = (float) pcm[i] / 32768.0f;
+  }
+  return frames;
+}
+
+// Interleaved L/R floats in [-1, 1). Valid until the next gk_audio_pull.
+EMSCRIPTEN_KEEPALIVE const float* gk_audio_samples(void) {
+  return pcmFloat;
 }

@@ -1,6 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
 import { Suspense, use, useCallback, useState } from 'react'
-import type { Core } from './core/mgba'
+import type { Emulator } from './core/emulator'
 import type { RomInfo } from './core/types'
 import { KEY_LEGEND } from './input/keyboard'
 import { colors, fonts, space } from './styles/tokens.stylex'
@@ -8,37 +8,39 @@ import { Player } from './ui/Player'
 import { RomPicker } from './ui/RomPicker'
 
 interface Props {
-  corePromise: Promise<Core>
+  emulatorPromise: Promise<Emulator>
 }
 
-export default function App({ corePromise }: Props) {
+export default function App({ emulatorPromise }: Props) {
   return (
     <main {...stylex.props(styles.page)}>
       <Suspense fallback={<p {...stylex.props(styles.muted)}>Loading emulator core…</p>}>
-        <Emulator corePromise={corePromise} />
+        <Console emulatorPromise={emulatorPromise} />
       </Suspense>
     </main>
   )
 }
 
-// Phase 1: main-thread emulator with a plain canvas and keyboard input.
-function Emulator({ corePromise }: Props) {
-  const core = use(corePromise)
+// Phase 2: the emulator runs in a worker; this picks ROMs and shows the player.
+function Console({ emulatorPromise }: Props) {
+  const emulator = use(emulatorPromise)
   const [rom, setRom] = useState<RomInfo | null>(null)
+  const [loads, setLoads] = useState(0)
   const [error, setError] = useState<string | null>(null)
 
   const loadFile = useCallback(
     async (file: File) => {
       const bytes = new Uint8Array(await file.arrayBuffer())
-      const info = core.loadRom(bytes)
+      const info = await emulator.loadRom(bytes)
       if (info) {
         setRom(info)
+        setLoads((n) => n + 1)
         setError(null)
       } else {
         setError(`“${file.name}” isn't a Game Boy, Game Boy Color or Game Boy Advance ROM.`)
       }
     },
-    [core],
+    [emulator],
   )
 
   const isolated = globalThis.crossOriginIsolated === true
@@ -48,14 +50,15 @@ function Emulator({ corePromise }: Props) {
       <header {...stylex.props(styles.header)}>
         <h1 {...stylex.props(styles.title)}>gamekid</h1>
         <span {...stylex.props(styles.muted)} data-testid="core-version">
-          mGBA {core.version}
+          mGBA {emulator.version}
         </span>
         <span {...stylex.props(isolated ? styles.ok : styles.error)} data-testid="isolation">
           {isolated ? 'cross-origin isolated' : 'NOT cross-origin isolated'}
         </span>
       </header>
 
-      {rom ? <Player core={core} rom={rom} /> : null}
+      {/* Keyed per load so the power switch starts OFF for every ROM */}
+      {rom ? <Player key={loads} emulator={emulator} rom={rom} /> : null}
       <RomPicker onFile={loadFile} compact={rom !== null} />
       {error && (
         <p {...stylex.props(styles.error)} role="alert">
