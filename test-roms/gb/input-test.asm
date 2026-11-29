@@ -1,6 +1,7 @@
 ; gamekid input/render test ROM for Game Boy (DMG) and Game Boy Color.
 ; Draws a checkerboard. Holding buttons changes the colours:
 ;   DMG: BGP = $E4 XOR joypad-byte   CGB: palette colour 0 = ~joypad-byte
+; Pressing A plays a short beep on square channel 1 (tests the audio path).
 ; joypad byte (1 = held): 7 Down, 6 Up, 5 Left, 4 Right, 3 Start, 2 Select, 1 B, 0 A
 ;
 ; Build: scripts/build-test-roms.sh (rgbfix adds the header; -C marks the GBC build)
@@ -11,6 +12,13 @@ DEF rLY   EQU $FF44
 DEF rBGP  EQU $FF47
 DEF rBCPS EQU $FF68
 DEF rBCPD EQU $FF69
+DEF rNR11 EQU $FF11
+DEF rNR12 EQU $FF12
+DEF rNR13 EQU $FF13
+DEF rNR14 EQU $FF14
+DEF rNR50 EQU $FF24
+DEF rNR51 EQU $FF25
+DEF rNR52 EQU $FF26
 
 SECTION "Header", ROM0[$100]
     nop
@@ -67,6 +75,17 @@ Start:
     ld a, %10010001             ; LCD on, tiles at $8000, BG on
     ldh [rLCDC], a
 
+    ld a, $80                   ; APU on
+    ldh [rNR52], a
+    ld a, $77                   ; full master volume
+    ldh [rNR50], a
+    ld a, $FF                   ; all channels to both speakers
+    ldh [rNR51], a
+    ld a, $80                   ; channel 1: 50% duty
+    ldh [rNR11], a
+    xor a
+    ldh [hPrevJoy], a
+
 Main:
     ld a, $20                   ; select d-pad
     ldh [rP1], a
@@ -88,6 +107,22 @@ Main:
     ld b, a                     ; b = held buttons
     ld a, $30
     ldh [rP1], a
+
+    ldh a, [hPrevJoy]           ; c = buttons pressed since last frame
+    cpl
+    and b
+    ld c, a
+    ld a, b
+    ldh [hPrevJoy], a
+    bit 0, c                    ; A just pressed: beep (~1 kHz, fading out)
+    jr z, .noBeep
+    ld a, $F3
+    ldh [rNR12], a
+    ld a, $83
+    ldh [rNR13], a
+    ld a, $87
+    ldh [rNR14], a
+.noBeep:
 
 .waitVBlank:
     ldh a, [rLY]
@@ -134,3 +169,4 @@ Main:
 
 SECTION "HRAM", HRAM
 hBootA: ds 1
+hPrevJoy: ds 1
