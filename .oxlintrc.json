@@ -10,5 +10,5 @@
       }
     ]
   },
-  "ignorePatterns": ["vendor/**", "build/**", "dist/**", "src/core/wasm/**"]
+  "ignorePatterns": ["vendor/**", "build/**", "dist/**", "src/core/wasm/**", "emsdk-cache/**"]
 }

@@ -3,5 +3,14 @@
   "printWidth": 120,
   "semi": false,
   "singleQuote": true,
-  "ignorePatterns": ["vendor/**", "build/**", "dist/**", "src/core/wasm/**", "roms/**", "bun.lock", "**/*.md"]
+  "ignorePatterns": [
+    "vendor/**",
+    "build/**",
+    "dist/**",
+    "src/core/wasm/**",
+    "emsdk-cache/**",
+    "roms/**",
+    "bun.lock",
+    "**/*.md"
+  ]
 }

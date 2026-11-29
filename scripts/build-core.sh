@@ -11,8 +11,8 @@ MODE="${1:-release}" # release | debug
 
 # shellcheck source=scripts/emsdk-env.sh
 source "$ROOT/scripts/emsdk-env.sh"
-# --emit-tsd runs the project's own TypeScript.
-export PATH="$ROOT/node_modules/.bin:$PATH"
+# --emit-tsd runs the project's own TypeScript, through a wrapper (see scripts/bin/tsc).
+export PATH="$ROOT/scripts/bin:$PATH"
 
 if [[ ! -f "$MGBA/CMakeLists.txt" ]]; then
   git -C "$ROOT" submodule update --init vendor/mgba
@@ -65,7 +65,7 @@ emcc "${OPT[@]}" \
   -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=64MB \
   -sFILESYSTEM=0 \
   -sEXPORTED_FUNCTIONS="$EXPORTS" \
-  -sEXPORTED_RUNTIME_METHODS='["HEAPU8","HEAPU32","UTF8ToString"]' \
+  -sEXPORTED_RUNTIME_METHODS='["HEAPU8","HEAPU32","HEAPF32","UTF8ToString"]' \
   -msimd128 \
   --emit-tsd mgba.d.ts
 

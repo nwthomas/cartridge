@@ -1,4 +1,4 @@
-.PHONY: build check clean core core-debug dev fmt fmt-check fmt-c fmt-check-c fmt-ts fmt-check-ts help install lint lint-c lint-ts preview test test-roms typecheck
+.PHONY: build check clean core core-debug dev dev-lan fmt fmt-check fmt-c fmt-check-c fmt-ts fmt-check-ts help install lint lint-c lint-ts preview test test-roms typecheck
 
 CORE := src/core/wasm/mgba.js
 ENSURE_CORE = @test -f $(CORE) || $(MAKE) core
@@ -39,6 +39,11 @@ fmt-ts: ## Format TypeScript (and JSON, HTML, CSS) with oxfmt
 dev: ## Start the Vite dev server with COOP/COEP headers (builds the core first if missing)
 	$(ENSURE_CORE)
 	bun run dev
+
+dev-lan: ## Serve the dev server over HTTPS on the local network for phone testing (needs mkcert)
+	$(ENSURE_CORE)
+	./scripts/lan-cert.sh
+	GAMEKID_LAN=1 bun run dev
 
 help: ## List available commands
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'

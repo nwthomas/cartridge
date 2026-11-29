@@ -1,14 +1,21 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
-import { loadCore } from './core/mgba.ts'
+import { Emulator } from './core/emulator.ts'
+import { installErrorCapture } from './diagnostics/errors.ts'
 import './styles/global.css'
 
-// Start fetching and compiling the WASM core before React renders anything.
-const corePromise = loadCore()
+// Keep errors readable on phones (Diagnostics panel), which have no console.
+installErrorCapture()
+
+// Start the worker (which fetches and compiles the WASM core) before React renders.
+const emulatorPromise = Emulator.create()
+
+// Dev only: inspect the running emulator from the console (`await __gamekid`).
+if (import.meta.env.DEV) Object.assign(globalThis, { __gamekid: emulatorPromise })
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App corePromise={corePromise} />
+    <App emulatorPromise={emulatorPromise} />
   </StrictMode>,
 )

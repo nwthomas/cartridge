@@ -7,6 +7,8 @@
 /build
 # Generated core, imported by the app (regenerate with `make core`)
 /src/core/wasm/
+# Emscripten that CI caches inside the checkout (setup-emsdk)
+/emsdk-cache/
 
 # --- TypeScript / Node ----------------------------------------------------------
 
@@ -84,3 +86,7 @@ roms/
 *.gbc
 *.gba
 *.sav
+
+# --- Local HTTPS certificates (scripts/lan-cert.sh) -------------------------------
+
+.certs/

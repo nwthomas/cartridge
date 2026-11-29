@@ -135,7 +135,14 @@ roms/          built test ROMs + my own ROMs (gitignored)
 - **Done when:** sound is clean for 10+ minutes on a 120 Hz screen with no drift or crackle, for both a GB and a GBA game.
 
 ### 3. Phone testing loop (do this early)
-- HTTPS on the LAN (`vite --host` with mkcert, or a Cloudflare tunnel) so the iPhone gets SAB and audio.
+- HTTPS on the LAN with mkcert (`make dev-lan`), so the iPhone gets SAB and audio. LAN-only on purpose: a public tunnel would expose the dev server, including `roms/`.
+- On-device **Diagnostics** panel (the phone has no console): capability checks, audio state, captured errors, a benchmark of the loaded ROM, and in dev one-tap loading of the test ROMs.
+
+**Phone setup (once):**
+1. `open "$(mkcert -CAROOT)"` and AirDrop `rootCA.pem` to the iPhone.
+2. iPhone: Settings → Profile Downloaded → Install.
+3. iPhone: Settings → General → About → Certificate Trust Settings → turn on full trust for the mkcert root.
+4. On the Mac, run `make dev-lan` (instead of `make dev`; Vite allows one dev server per project) and open the printed `https://<LAN IP>:5173` or `https://<LocalHostName>.local:5173` in Safari on the iPhone.
 - Check `crossOriginIsolated` on iOS Safari, audio unlock, and **GBA performance**. GBA is about 4× the CPU work of GB, and WASM has no JIT, so check for frame drops and battery drain.
 - **Done when:** phase 2 runs at full speed on the iPhone for all three systems.
 

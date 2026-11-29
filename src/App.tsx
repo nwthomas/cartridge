@@ -1,44 +1,61 @@
 import * as stylex from '@stylexjs/stylex'
-import { Suspense, use, useCallback, useState } from 'react'
-import type { Core } from './core/mgba'
+import { Component, Suspense, use, useCallback, useState, type ReactNode } from 'react'
+import type { Emulator } from './core/emulator'
 import type { RomInfo } from './core/types'
 import { KEY_LEGEND } from './input/keyboard'
 import { colors, fonts, space } from './styles/tokens.stylex'
+import { Diagnostics } from './ui/Diagnostics'
 import { Player } from './ui/Player'
 import { RomPicker } from './ui/RomPicker'
 
 interface Props {
-  corePromise: Promise<Core>
+  emulatorPromise: Promise<Emulator>
 }
 
-export default function App({ corePromise }: Props) {
+export default function App({ emulatorPromise }: Props) {
   return (
     <main {...stylex.props(styles.page)}>
-      <Suspense fallback={<p {...stylex.props(styles.muted)}>Loading emulator core…</p>}>
-        <Emulator corePromise={corePromise} />
-      </Suspense>
+      <StartupErrorBoundary>
+        <Suspense fallback={<p {...stylex.props(styles.muted)}>Loading emulator core…</p>}>
+          <Console emulatorPromise={emulatorPromise} />
+        </Suspense>
+      </StartupErrorBoundary>
     </main>
   )
 }
 
-// Phase 1: main-thread emulator with a plain canvas and keyboard input.
-function Emulator({ corePromise }: Props) {
-  const core = use(corePromise)
+// Phase 2: the emulator runs in a worker; this picks ROMs and shows the player.
+function Console({ emulatorPromise }: Props) {
+  const emulator = use(emulatorPromise)
   const [rom, setRom] = useState<RomInfo | null>(null)
+  const [loads, setLoads] = useState(0)
   const [error, setError] = useState<string | null>(null)
 
   const loadFile = useCallback(
     async (file: File) => {
       const bytes = new Uint8Array(await file.arrayBuffer())
-      const info = core.loadRom(bytes)
+      const info = await emulator.loadRom(bytes)
       if (info) {
         setRom(info)
+        setLoads((n) => n + 1)
         setError(null)
       } else {
         setError(`“${file.name}” isn't a Game Boy, Game Boy Color or Game Boy Advance ROM.`)
       }
     },
-    [core],
+    [emulator],
+  )
+
+  const loadTestRom = useCallback(
+    async (name: string) => {
+      const response = await fetch(`/roms/test/${name}`)
+      if (!response.ok) {
+        setError(`Couldn't fetch roms/test/${name} (${response.status}). Run \`make test-roms\`.`)
+        return
+      }
+      await loadFile(new File([await response.arrayBuffer()], name))
+    },
+    [loadFile],
   )
 
   const isolated = globalThis.crossOriginIsolated === true
@@ -48,14 +65,15 @@ function Emulator({ corePromise }: Props) {
       <header {...stylex.props(styles.header)}>
         <h1 {...stylex.props(styles.title)}>gamekid</h1>
         <span {...stylex.props(styles.muted)} data-testid="core-version">
-          mGBA {core.version}
+          mGBA {emulator.version}
         </span>
         <span {...stylex.props(isolated ? styles.ok : styles.error)} data-testid="isolation">
           {isolated ? 'cross-origin isolated' : 'NOT cross-origin isolated'}
         </span>
       </header>
 
-      {rom ? <Player core={core} rom={rom} /> : null}
+      {/* Keyed per load so the power switch starts OFF for every ROM */}
+      {rom ? <Player key={loads} emulator={emulator} rom={rom} /> : null}
       <RomPicker onFile={loadFile} compact={rom !== null} />
       {error && (
         <p {...stylex.props(styles.error)} role="alert">
@@ -71,8 +89,38 @@ function Emulator({ corePromise }: Props) {
           </div>
         ))}
       </dl>
+
+      <Diagnostics
+        emulator={emulator}
+        romLoaded={rom !== null}
+        onLoadTestRom={import.meta.env.DEV ? (name) => void loadTestRom(name) : undefined}
+      />
     </>
   )
+}
+
+/** Shows why the emulator couldn't start (e.g. no cross-origin isolation on a phone). */
+class StartupErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null }
+
+  static getDerivedStateFromError(error: Error) {
+    return { error }
+  }
+
+  render() {
+    const { error } = this.state
+    if (!error) return this.props.children
+    return (
+      <div role="alert" {...stylex.props(styles.startupError)}>
+        <h1 {...stylex.props(styles.title)}>gamekid couldn't start</h1>
+        <p {...stylex.props(styles.error)}>{error.message}</p>
+        <p {...stylex.props(styles.muted)}>
+          secure context: {String(isSecureContext)} · cross-origin isolated: {String(crossOriginIsolated)} ·
+          SharedArrayBuffer: {typeof SharedArrayBuffer !== 'undefined' ? 'yes' : 'no'}
+        </p>
+      </div>
+    )
+  }
 }
 
 const styles = stylex.create({
@@ -106,6 +154,12 @@ const styles = stylex.create({
   muted: { color: colors.textMuted },
   ok: { color: colors.ok },
   error: { color: colors.error },
+  startupError: {
+    display: 'grid',
+    gap: space.sm,
+    maxWidth: '560px',
+    textAlign: 'center',
+  },
   legend: {
     margin: 0,
     display: 'flex',
