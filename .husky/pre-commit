@@ -1,7 +1,4 @@
-# Runs the same format, lint and type checks as CI's "Format and lint" job before each
-# commit. Fix formatting with `make fmt`; skip the hook once with `git commit --no-verify`.
-
-# Git GUIs start hooks with a minimal PATH, without Homebrew or bun
+# Git GUIs start hooks without Homebrew or bun on PATH
 export PATH="$HOME/.bun/bin:/opt/homebrew/bin:$PATH"
 
 if ! make --no-print-directory fmt-check lint typecheck; then

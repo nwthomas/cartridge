@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Builds gamekid's own test ROMs into roms/test/:
-#   input-test.gb  (DMG)   input-test.gbc (GBC)   input-test.gba (GBA)
-# Needs: rgbds (brew install rgbds) and LLVM with the ARM target (brew install llvm).
+# Needs rgbds (brew install rgbds) and LLVM with the ARM target (brew install llvm).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

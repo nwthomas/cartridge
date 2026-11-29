@@ -1,7 +1,5 @@
 #!/bin/sh
-# The tsc emcc runs for --emit-tsd (scripts/build-core.sh puts this directory on PATH).
-# emcc runs it from the Emscripten root with a file on the command line. Some Emscripten
-# installs have a tsconfig.json there, and TypeScript 7 refuses to run next to one
-# unless told to ignore it.
+# emcc's --emit-tsd runs tsc on one file from the Emscripten root. TypeScript 7 refuses that
+# when a tsconfig.json is nearby, as in CI.
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 exec "$ROOT/node_modules/.bin/tsc" --ignoreConfig "$@"

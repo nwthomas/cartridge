@@ -12,8 +12,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Each step runs the same make target as local development, so CI and `make check` agree.
-# macOS matches local development: Xcode's clang-format and Homebrew's clang-tidy.
 jobs:
   check:
     name: Lint and test
@@ -32,9 +30,7 @@ jobs:
       - name: Install tools
         run: brew install llvm ninja
       - run: bun install --frozen-lockfile
-      # Linting the C glue and type-checking the app both need the configured core.
-      # Vercel deploys the committed core (it can't run Emscripten), so the rebuilt
-      # core must match it byte for byte (builds are deterministic with a pinned emsdk).
+      # Vercel deploys the committed core, so it must match a fresh build.
       - run: make core-check
       - run: make fmt-check
       - run: make lint

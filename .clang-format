@@ -1,4 +1,3 @@
-# C style for native/ (clang-format, from Xcode or LLVM). vendor/mgba keeps its own.
 BasedOnStyle: LLVM
 IndentWidth: 2
 ColumnLimit: 100

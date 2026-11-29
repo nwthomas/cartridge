@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Compiles the C glue in native/ strictly and runs clang-tidy on it (never links it).
-# Uses the same headers and defines as scripts/build-core.sh, so it needs Emscripten and
-# a configured mGBA build (`make core`).
+# Needs the configured mGBA build from `make core` for its headers and defines.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -23,7 +21,6 @@ CLANG_TIDY="${CLANG_TIDY:-$(command -v /opt/homebrew/opt/llvm/bin/clang-tidy cla
 }
 
 read -r -a LIB_DEFINES <<<"$(grep -m1 -E '^ *DEFINES = ' "$BUILD/build.ninja" | sed -E 's/^ *DEFINES = //')"
-# mGBA's headers aren't ours, so warnings in them are not reported
 FLAGS=(-std=c17 -isystem "$MGBA/include" -isystem "$BUILD/include" -D_GNU_SOURCE "${LIB_DEFINES[@]}")
 SOURCES=("$ROOT"/native/*.c)
 

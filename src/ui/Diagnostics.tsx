@@ -1,69 +1,66 @@
-import * as stylex from '@stylexjs/stylex'
-import { useEffect, useState, useSyncExternalStore } from 'react'
-import type { Emulator } from '../core/emulator'
-import { getErrors, subscribeErrors } from '../diagnostics/errors'
-import { colors, fonts, radii, space } from '../styles/tokens.stylex'
+import * as stylex from "@stylexjs/stylex";
 
-const TEST_ROMS = ['input-test.gb', 'input-test.gbc', 'input-test.gba']
+import { colors, fonts, radii, space } from "../styles/tokens.stylex";
+import { getErrors, subscribeErrors } from "../diagnostics/errors";
+import { useEffect, useState, useSyncExternalStore } from "react";
+
+import type { Emulator } from "../core/emulator";
+
+const TEST_ROMS = ["input-test.gb", "input-test.gbc", "input-test.gba"];
 
 interface Props {
-  emulator: Emulator
-  romLoaded: boolean
+  emulator: Emulator;
+  romLoaded: boolean;
   /** Dev only: loads one of the built-in test ROMs served from roms/test/. */
-  onLoadTestRom?: (name: string) => void
+  onLoadTestRom?: (name: string) => void;
 }
 
-type Bench = { state: 'idle' } | { state: 'running' } | { state: 'done'; msPerFrame: number; speed: number }
+type Bench = { state: "idle" } | { state: "running" } | { state: "done"; msPerFrame: number; speed: number };
 
-/**
- * Collapsible panel for testing on a phone, where there's no console: platform
- * capabilities, audio state, captured errors and an emulation-speed benchmark.
- */
 export function Diagnostics({ emulator, romLoaded, onLoadTestRom }: Props) {
-  const [open, setOpen] = useState(false)
-  const [, setTick] = useState(0)
-  const [bench, setBench] = useState<Bench>({ state: 'idle' })
-  const errors = useSyncExternalStore(subscribeErrors, getErrors)
+  const [open, setOpen] = useState(false);
+  const [, setTick] = useState(0);
+  const [bench, setBench] = useState<Bench>({ state: "idle" });
+  const errors = useSyncExternalStore(subscribeErrors, getErrors);
 
-  // Refresh live values (audio state, viewport) while open.
   useEffect(() => {
-    if (!open) return
-    const id = setInterval(() => setTick((t) => t + 1), 1000)
-    return () => clearInterval(id)
-  }, [open])
+    if (!open) return;
+    const id = setInterval(() => setTick((t) => t + 1), 1000);
+    return () => clearInterval(id);
+  }, [open]);
 
   const runBenchmark = async () => {
-    setBench({ state: 'running' })
-    const result = await emulator.benchmark(600)
-    setBench(result ? { state: 'done', ...result } : { state: 'idle' })
-  }
+    setBench({ state: "running" });
+    const result = await emulator.benchmark(600);
+    setBench(result ? { state: "done", ...result } : { state: "idle" });
+  };
 
-  const audio = emulator.audioInfo
+  const audio = emulator.audioInfo;
   const standalone =
-    matchMedia('(display-mode: standalone)').matches ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true
+    matchMedia("(display-mode: standalone)").matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
   const checks: Array<[label: string, value: string, ok?: boolean]> = [
-    ['Secure context', String(isSecureContext), isSecureContext],
-    ['Cross-origin isolated', String(crossOriginIsolated), crossOriginIsolated],
+    ["Secure context", String(isSecureContext), isSecureContext],
+    ["Cross-origin isolated", String(crossOriginIsolated), crossOriginIsolated],
     [
-      'SharedArrayBuffer',
-      typeof SharedArrayBuffer !== 'undefined' ? 'yes' : 'no',
-      typeof SharedArrayBuffer !== 'undefined',
+      "SharedArrayBuffer",
+      typeof SharedArrayBuffer !== "undefined" ? "yes" : "no",
+      typeof SharedArrayBuffer !== "undefined",
     ],
-    ['AudioWorklet', 'AudioWorkletNode' in window ? 'yes' : 'no', 'AudioWorkletNode' in window],
-    ['Audio session API', 'audioSession' in navigator ? 'yes' : 'no'],
+    ["AudioWorklet", "AudioWorkletNode" in window ? "yes" : "no", "AudioWorkletNode" in window],
+    ["Audio session API", "audioSession" in navigator ? "yes" : "no"],
     [
-      'Audio',
+      "Audio",
       audio
         ? `${audio.state}, ${audio.sampleRate} Hz, base ${(audio.baseLatency * 1000).toFixed(1)} ms`
-        : 'not started',
+        : "not started",
     ],
-    ['Installed (standalone)', String(standalone)],
-    ['CPU threads', String(navigator.hardwareConcurrency ?? '?')],
-    ['Viewport', `${innerWidth}×${innerHeight} @${devicePixelRatio}x`],
-    ['User agent', navigator.userAgent],
-  ]
+    ["Installed (standalone)", String(standalone)],
+    ["CPU threads", String(navigator.hardwareConcurrency ?? "?")],
+    ["Viewport", `${innerWidth}×${innerHeight} @${devicePixelRatio}x`],
+    ["User agent", navigator.userAgent],
+  ];
 
   return (
     <details {...stylex.props(styles.panel)} data-testid="diagnostics" onToggle={(e) => setOpen(e.currentTarget.open)}>
@@ -84,13 +81,13 @@ export function Diagnostics({ emulator, romLoaded, onLoadTestRom }: Props) {
         <button
           type="button"
           {...stylex.props(styles.button)}
-          disabled={!romLoaded || bench.state === 'running'}
+          disabled={!romLoaded || bench.state === "running"}
           onClick={() => void runBenchmark()}
           data-testid="benchmark"
         >
-          {bench.state === 'running' ? 'Benchmarking…' : 'Benchmark loaded ROM (600 frames)'}
+          {bench.state === "running" ? "Benchmarking…" : "Benchmark loaded ROM (600 frames)"}
         </button>
-        {bench.state === 'done' && (
+        {bench.state === "done" && (
           <span {...stylex.props(bench.speed >= 1.5 ? styles.ok : styles.error)} data-testid="benchmark-result">
             {bench.msPerFrame.toFixed(2)} ms/frame · {bench.speed.toFixed(1)}× real time
           </span>
@@ -121,30 +118,30 @@ export function Diagnostics({ emulator, romLoaded, onLoadTestRom }: Props) {
         </ol>
       )}
     </details>
-  )
+  );
 }
 
 const styles = stylex.create({
   panel: {
-    width: 'min(560px, 100%)',
+    width: "min(560px, 100%)",
     padding: space.md,
     borderRadius: radii.md,
     backgroundColor: colors.surface,
-    fontSize: '13px',
+    fontSize: "13px",
   },
   summary: {
-    cursor: 'pointer',
+    cursor: "pointer",
     fontWeight: 600,
   },
   list: {
-    display: 'grid',
+    display: "grid",
     gap: space.xs,
     marginBlock: space.md,
     marginInline: 0,
   },
   row: {
-    display: 'grid',
-    gridTemplateColumns: '11em 1fr',
+    display: "grid",
+    gridTemplateColumns: "11em 1fr",
     gap: space.sm,
   },
   label: {
@@ -153,14 +150,14 @@ const styles = stylex.create({
   value: {
     margin: 0,
     fontFamily: fonts.mono,
-    overflowWrap: 'anywhere',
+    overflowWrap: "anywhere",
   },
   ok: { color: colors.ok },
   error: { color: colors.error },
   actions: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
     gap: space.sm,
     marginTop: space.sm,
     fontFamily: fonts.mono,
@@ -173,20 +170,20 @@ const styles = stylex.create({
     backgroundColor: colors.bg,
     color: colors.text,
     fontFamily: fonts.body,
-    fontSize: '13px',
-    cursor: 'pointer',
+    fontSize: "13px",
+    cursor: "pointer",
   },
   note: {
     marginBlock: space.xs,
     color: colors.textMuted,
-    fontSize: '12px',
+    fontSize: "12px",
   },
   errors: {
     marginTop: space.md,
     paddingLeft: space.lg,
     fontFamily: fonts.mono,
-    fontSize: '12px',
+    fontSize: "12px",
     color: colors.error,
-    overflowWrap: 'anywhere',
+    overflowWrap: "anywhere",
   },
-})
+});

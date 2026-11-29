@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Builds the mGBA core (GB + GBC + GBA) to WebAssembly with a thin C glue layer.
-# Output: src/core/wasm/mgba.{js,wasm} (imported by the app so Vite fingerprints them).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -11,7 +9,6 @@ MODE="${1:-release}" # release | debug
 
 # shellcheck source=scripts/emsdk-env.sh
 source "$ROOT/scripts/emsdk-env.sh"
-# --emit-tsd runs the project's own TypeScript, through a wrapper (see scripts/bin/tsc).
 export PATH="$ROOT/scripts/bin:$PATH"
 
 if [[ ! -f "$MGBA/CMakeLists.txt" ]]; then
@@ -26,8 +23,7 @@ else
   CMAKE_TYPE=Release
 fi
 
-# 1. libmgba as a static library: cores only, no frontends, no optional deps,
-#    no threads (the whole core runs inside our own Web Worker).
+# No threads: the whole core runs inside our own worker.
 emcmake cmake -S "$MGBA" -B "$BUILD" -G Ninja \
   -DCMAKE_BUILD_TYPE="$CMAKE_TYPE" \
   -DBUILD_STATIC=ON -DBUILD_SHARED=OFF \
@@ -45,9 +41,23 @@ emcmake cmake -S "$MGBA" -B "$BUILD" -G Ninja \
   -DCMAKE_C_FLAGS="${OPT[*]} -D_GNU_SOURCE" >/dev/null
 cmake --build "$BUILD" --target mgba
 
-# 2. Link the glue + libmgba into an ES module usable from a worker.
-#    The glue must see exactly the defines libmgba was compiled with, or struct
-#    layouts (e.g. struct mCore) differ between the two sides.
+# mGBA's version.c reads the submodule's git state, which differs in CI's shallow checkout.
+# Build it from the pinned commit instead so every checkout produces the same bytes.
+MGBA_COMMIT="$(git -C "$ROOT" rev-parse HEAD:vendor/mgba)"
+cat >"$BUILD/gamekid-version.c" <<EOF
+#include <mgba/core/version.h>
+
+MGBA_EXPORT const char* const gitCommit = "$MGBA_COMMIT";
+MGBA_EXPORT const char* const gitCommitShort = "${MGBA_COMMIT:0:9}";
+MGBA_EXPORT const char* const gitBranch = "master";
+MGBA_EXPORT const int gitRevision = -1;
+MGBA_EXPORT const char* const binaryName = "mgba";
+MGBA_EXPORT const char* const projectName = "mGBA";
+MGBA_EXPORT const char* const projectVersion = "0.11-${MGBA_COMMIT:0:9}";
+EOF
+emar d "$BUILD/libmgba.a" version.c.o
+
+# The glue must see the defines libmgba was compiled with, or struct layouts differ.
 read -r -a LIB_DEFINES <<<"$(grep -m1 -E '^ *DEFINES = ' "$BUILD/build.ninja" | sed -E 's/^ *DEFINES = //')"
 mkdir -p "$OUT"
 EXPORTS='["_malloc","_free"'
@@ -58,7 +68,7 @@ EXPORTS+=']'
 
 emcc "${OPT[@]}" \
   -I"$MGBA/include" -D_GNU_SOURCE "${LIB_DEFINES[@]}" \
-  "$ROOT/native/glue.c" "$BUILD/libmgba.a" \
+  "$ROOT/native/glue.c" "$BUILD/gamekid-version.c" "$BUILD/libmgba.a" \
   -o "$OUT/mgba.js" \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createMgba \
   -sENVIRONMENT=web,worker \

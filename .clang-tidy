@@ -1,6 +1,5 @@
-# Static analysis for the C glue in native/. Headers from vendor/mgba and Emscripten
-# are not ours, so only native/ is reported. Every gk_ function is exported to JavaScript
-# with no header, and Emscripten's libc has no Annex K (memset_s), so those checks are off.
+# gk_ functions are exported to JavaScript with no header, and Emscripten's libc has no
+# memset_s, so those checks are off.
 Checks: >
   -*,
   bugprone-*,
@@ -17,5 +16,5 @@ Checks: >
   performance-*,
   portability-*,
   readability-misleading-indentation
-WarningsAsErrors: '*'
-HeaderFilterRegex: 'native/.*'
+WarningsAsErrors: "*"
+HeaderFilterRegex: "native/.*"

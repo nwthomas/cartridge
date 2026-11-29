@@ -1,5 +1,3 @@
-/* Minimal reset. Component styles live in StyleX; this file also gives the
-   StyleX plugin a CSS asset to append its output to in production builds. */
 *,
 *::before,
 *::after {
