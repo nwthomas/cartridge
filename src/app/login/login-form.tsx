@@ -11,7 +11,6 @@ export function LoginForm({ next }: { next: string }) {
   return (
     <main {...stylex.props(styles.page)}>
       <form action={action} {...stylex.props(styles.card)}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/favicon.svg" alt="" width={56} height={56} />
         <h1 {...stylex.props(styles.title)}>Gamekid</h1>
         <input type="hidden" name="next" value={next} />

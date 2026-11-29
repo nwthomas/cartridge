@@ -1,14 +1,12 @@
-import { cleanRomName } from "../../../../library/names";
-import { presignDownload } from "../../../../server/s3";
-import { json, storageError } from "../respond";
+import { json, parseRomName, storageError } from "../../../../server/http";
+import { presignRomDownload } from "../../../../server/s3";
 
-/** A presigned download URL for one ROM: GET /api/roms/url?name=Game.gba */
+/** A download URL for one ROM: GET /api/roms/url?name=Game.gba */
 export async function GET(request: Request) {
-  const raw = new URL(request.url).searchParams.get("name") ?? "";
-  const name = cleanRomName(raw);
-  if (!name || name !== raw) return json({ error: "Unknown ROM name" }, 400);
+  const name = parseRomName(new URL(request.url).searchParams.get("name"));
+  if (!name) return json({ error: "Unknown ROM name" }, 400);
   try {
-    return json({ name, url: await presignDownload(name) });
+    return json({ name, url: await presignRomDownload(name) });
   } catch (error) {
     return storageError(error);
   }

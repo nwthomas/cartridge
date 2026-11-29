@@ -2,6 +2,8 @@
 // tests can use it; nothing here is secret on its own (the code comes from the env).
 
 export const SESSION_COOKIE = "gamekid_session";
+/** ~400 days, the longest browsers keep a cookie. */
+export const SESSION_MAX_AGE_S = 400 * 24 * 60 * 60;
 
 /** The configured login code, or null when login is disabled (LOGIN_CODE empty or unset). */
 export function loginCode(): string | null {

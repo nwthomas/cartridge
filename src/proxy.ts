@@ -1,6 +1,6 @@
 // Login gate (only when LOGIN_CODE is set). Pages redirect to /login; API routes get a
 // 401. What a PWA needs to install and start offline stays public: the manifest, icons,
-// service worker, worklet and Next's static assets. None of them contain ROMs or secrets.
+// service worker, worklet, fonts and Next's static assets. None of them contain ROMs or secrets.
 import { NextResponse, type NextRequest } from "next/server";
 import { isValidSession, loginCode, SESSION_COOKIE } from "./server/session";
 
@@ -20,6 +20,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!login|_next/static|_next/image|favicon\\.svg|icons/|manifest\\.webmanifest|sw\\.js|audio-worklet\\.js|robots\\.txt).*)",
+    "/((?!login|_next/static|_next/image|favicon\\.svg|icons/|fonts/|manifest\\.webmanifest|sw\\.js|audio-worklet\\.js|robots\\.txt).*)",
   ],
 };

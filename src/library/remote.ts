@@ -3,12 +3,13 @@
 import type { RemoteRom } from "./catalog";
 
 export class RemoteError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
+  /** HTTP status, or 0 for network failures (offline, unreachable, CORS). */
+  readonly status: number;
+
+  constructor(message: string, status: number) {
     super(message);
     this.name = "RemoteError";
+    this.status = status;
   }
 }
 
@@ -146,7 +147,7 @@ export async function uploadSave(name: string, bytes: Uint8Array): Promise<strin
   const { uploadUrl } = await api<{ uploadUrl: string }>("/api/saves", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, size: bytes.byteLength }),
   });
   return withRetry(async () => {
     let response: Response;

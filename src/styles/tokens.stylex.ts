@@ -18,8 +18,7 @@ export const space = stylex.defineVars({
 });
 
 export const fonts = stylex.defineVars({
-  body: 'system-ui, -apple-system, "Segoe UI", sans-serif',
-  mono: 'ui-monospace, "SF Mono", Menlo, monospace',
+  body: '"Pretendo", system-ui, -apple-system, sans-serif',
 });
 
 export const radii = stylex.defineVars({

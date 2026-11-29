@@ -5,7 +5,7 @@ import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import type { FrameBuffer } from "../core/shared";
 import { Button, type System } from "../core/types";
 import { SHELL_COLORS, type ShellColorId } from "./colors";
-import { dpadMask, faceMask } from "./layout";
+import { dpadMask, faceMask } from "../input/touch";
 
 interface Props {
   frames: FrameBuffer | null;
@@ -44,7 +44,7 @@ export function Console({ frames, system, showGame, held, color, onTouchMask, on
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  useFrameRenderer(canvasRef, frames);
+  useFrameRenderer(canvasRef, frames, showGame);
   useTouchControls(panelRef, onTouchMask, onMenu);
 
   const is = (bits: number) => (held & bits) !== 0;
@@ -119,10 +119,11 @@ function SmallButton({ control, label, pressed }: { control: Control; label: str
 }
 
 /** Copies each new frame from shared memory onto the canvas, once per display refresh. */
-function useFrameRenderer(canvasRef: RefObject<HTMLCanvasElement | null>, frames: FrameBuffer | null) {
+/** Draws only while the game is on screen; the menu covers it otherwise. */
+function useFrameRenderer(canvasRef: RefObject<HTMLCanvasElement | null>, frames: FrameBuffer | null, active: boolean) {
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !frames) return;
+    if (!canvas || !frames || !active) return;
     const ctx = canvas.getContext("2d", { alpha: false })!;
     let image: ImageData | null = null;
     let seq = 0;
@@ -144,7 +145,7 @@ function useFrameRenderer(canvasRef: RefObject<HTMLCanvasElement | null>, frames
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [canvasRef, frames]);
+  }, [canvasRef, frames, active]);
 }
 
 /**
@@ -171,6 +172,8 @@ function useTouchControls(
       const r = panel.querySelector(`[data-control="${control}"]`)!.getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: Math.max(r.width, r.height) / 2 };
     };
+    // Measured when a touch starts, not on every move (layout can't change mid-touch).
+    let geometry = { dpad: center("dpad"), a: center("a"), b: center("b") };
 
     const controlAt = (x: number, y: number): Control | null => {
       let best: { control: Control; distance: number } | null = null;
@@ -185,11 +188,9 @@ function useTouchControls(
     };
 
     const maskFor = (control: Control, x: number, y: number): number => {
-      if (control === "dpad") {
-        const c = center("dpad");
-        return dpadMask(x - c.x, y - c.y, c.r);
-      }
-      if (control === "a" || control === "b") return faceMask(x, y, center("a"), center("b"));
+      const { dpad, a, b } = geometry;
+      if (control === "dpad") return dpadMask(x - dpad.x, y - dpad.y, dpad.r);
+      if (control === "a" || control === "b") return faceMask(x, y, a, b);
       return CONTROL_BITS[control] ?? 0;
     };
 
@@ -207,6 +208,7 @@ function useTouchControls(
       const control = controlAt(e.clientX, e.clientY);
       if (!control) return;
       e.preventDefault();
+      geometry = { dpad: center("dpad"), a: center("a"), b: center("b") };
       try {
         panel.setPointerCapture(e.pointerId);
       } catch {
@@ -320,7 +322,7 @@ const styles = stylex.create({
     placeItems: "center",
     backgroundColor: "var(--gk-control)",
     color: "var(--gk-shell)",
-    fontFamily: "system-ui, -apple-system, sans-serif",
+    fontFamily: '"Pretendo", system-ui, -apple-system, sans-serif',
     fontWeight: 800,
     fontSize: "3.4cqw",
   },
@@ -392,7 +394,7 @@ const styles = stylex.create({
     borderRadius: "50%",
     backgroundColor: "var(--gk-control)",
     color: "var(--gk-shell)",
-    fontFamily: "system-ui, -apple-system, sans-serif",
+    fontFamily: '"Pretendo", system-ui, -apple-system, sans-serif',
     fontWeight: 800,
     fontSize: "4.6cqw",
     transition: "background-color 60ms",
@@ -430,7 +432,7 @@ const styles = stylex.create({
   },
   smallLabel: {
     color: "var(--gk-ink)",
-    fontFamily: "system-ui, -apple-system, sans-serif",
+    fontFamily: '"Pretendo", system-ui, -apple-system, sans-serif',
     fontWeight: 700,
     fontSize: "2.4cqw",
     letterSpacing: "0.08em",

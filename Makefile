@@ -74,7 +74,7 @@ s3-cors: ## Allow the app's origins to upload/download ROMs in the bucket, e.g. 
 test: ## Run the unit tests with bun test
 	bun run test
 
-test-roms: ## Assemble gamekid's own GB/GBC/GBA input-test ROMs into roms/test/ (needs rgbds + llvm)
+test-roms: ## Assemble gamekid's own GB/GBC/GBA input-test ROMs into test-roms/build/ (needs rgbds + llvm)
 	./scripts/build-test-roms.sh
 
 typecheck: ## Type-check the app without emitting

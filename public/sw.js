@@ -10,7 +10,14 @@
 // isn't cross-origin isolated, and SharedArrayBuffer (the emulator) stops working.
 
 const CACHE = "gamekid-v1";
-const SHELL = ["/", "/audio-worklet.js", "/manifest.webmanifest", "/favicon.svg", "/icons/icon-192.png"];
+const SHELL = [
+  "/",
+  "/audio-worklet.js",
+  "/manifest.webmanifest",
+  "/favicon.svg",
+  "/icons/icon-192.png",
+  "/fonts/Pretendo.ttf",
+];
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
@@ -30,10 +37,25 @@ self.addEventListener("activate", (event) => {
 // control, so the first visit is enough to work offline.
 self.addEventListener("message", (event) => {
   if (event.data?.type !== "cache-urls" || !Array.isArray(event.data.urls)) return;
+  const urls = event.data.urls.filter(cacheable);
   event.waitUntil(
-    caches.open(CACHE).then((cache) => Promise.all(event.data.urls.filter(cacheable).map((url) => store(cache, url)))),
+    (async () => {
+      const cache = await caches.open(CACHE);
+      await Promise.all(urls.map((url) => store(cache, url)));
+      await pruneOldBuilds(cache, urls);
+    })(),
   );
 });
+
+// Next.js fingerprints build files, so every deploy adds new ones. Keep only those the
+// running version loaded; anything else under /_next/static/ is from an older deploy.
+async function pruneOldBuilds(cache, urls) {
+  const current = new Set(urls.map((url) => new URL(url, self.location.origin).pathname));
+  for (const request of await cache.keys()) {
+    const { pathname } = new URL(request.url);
+    if (pathname.startsWith("/_next/static/") && !current.has(pathname)) await cache.delete(request);
+  }
+}
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
@@ -43,7 +65,11 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith(networkFirst(request, new URL("/", url).href));
-  } else if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
+  } else if (
+    url.pathname.startsWith("/_next/static/") ||
+    url.pathname.startsWith("/icons/") ||
+    url.pathname.startsWith("/fonts/")
+  ) {
     event.respondWith(cacheFirst(request));
   } else if (cacheable(url.href)) {
     event.respondWith(networkFirst(request));

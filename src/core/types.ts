@@ -24,7 +24,6 @@ export type ButtonMask = number;
 
 export interface RomInfo {
   system: System;
-  title: string;
   width: number;
   height: number;
 }

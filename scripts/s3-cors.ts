@@ -5,7 +5,8 @@
 //   make s3-cors ORIGINS="https://gamekid.example.com http://localhost:3000"
 //
 // Reads the S3_* variables from .env / the environment (bun loads .env automatically).
-import { GetBucketCorsCommand, PutBucketCorsCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetBucketCorsCommand, PutBucketCorsCommand } from "@aws-sdk/client-s3";
+import { createStorage, type Storage } from "../src/server/s3-client";
 
 const origins = process.argv
   .slice(2)
@@ -22,22 +23,14 @@ for (const origin of origins) {
   }
 }
 
-const env = (name: string) => {
-  const value = process.env[name]?.trim();
-  if (!value) {
-    console.error(`s3-cors: ${name} is not set`);
-    process.exit(1);
-  }
-  return value;
-};
-
-const bucket = env("S3_BUCKET");
-const client = new S3Client({
-  endpoint: env("S3_ENDPOINT"),
-  region: env("S3_REGION"),
-  credentials: { accessKeyId: env("S3_ACCESS_KEY_ID"), secretAccessKey: env("S3_SECRET_ACCESS_KEY") },
-  forcePathStyle: process.env.S3_FORCE_PATH_STYLE?.trim().toLowerCase() !== "false",
-});
+let storage: Storage;
+try {
+  storage = createStorage();
+} catch (error) {
+  console.error(`s3-cors: ${error instanceof Error ? error.message : error}`);
+  process.exit(1);
+}
+const { client, bucket } = storage;
 
 try {
   await client.send(

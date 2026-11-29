@@ -1,7 +1,7 @@
 "use client";
 
 import * as stylex from "@stylexjs/stylex";
-import { visibleRange } from "./navigation";
+import { visibleRange } from "../menu/navigation";
 
 export interface MenuItem {
   label: string;
@@ -143,7 +143,7 @@ const styles = stylex.create({
     gridTemplateRows: "auto 1fr auto",
     backgroundImage: "linear-gradient(180deg, #172453 0%, #0c1431 100%)",
     color: "#eef3ff",
-    fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
+    fontFamily: '"Pretendo", system-ui, -apple-system, sans-serif',
     fontSize: "6.4cqh",
     lineHeight: 1.15,
     userSelect: "none",

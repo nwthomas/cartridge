@@ -17,7 +17,6 @@ export interface Core {
   cloneSave(): Uint8Array | null;
   runFrame(): void;
   setButtons(mask: ButtonMask): void;
-  reset(): void;
   /** The current frame. A view into WASM memory: valid until the next runFrame. */
   frame(): Frame;
   initAudio(sampleRate: number): void;
@@ -45,7 +44,6 @@ export async function loadCore(): Promise<Core> {
         const system: System = platform === Platform.GBA ? "gba" : m._gk_is_cgb() ? "gbc" : "gb";
         return {
           system,
-          title: str(m._gk_title()).trim(),
           width: m._gk_width(),
           height: m._gk_height(),
         };
@@ -63,7 +61,6 @@ export async function loadCore(): Promise<Core> {
 
     runFrame: () => m._gk_run_frame(),
     setButtons: (mask) => m._gk_set_keys(mask),
-    reset: () => m._gk_reset(),
 
     frame() {
       const stride = m._gk_stride();

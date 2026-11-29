@@ -14,8 +14,6 @@ const EXTENSIONS: Readonly<Record<string, System>> = {
   ".gba": "gba",
 };
 
-export const ROM_ACCEPT = Object.keys(EXTENSIONS).join(",");
-
 /** The system a file name implies, or null if it isn't a ROM we accept. */
 export function systemForName(name: string): System | null {
   const dot = name.lastIndexOf(".");
@@ -33,7 +31,7 @@ export function cleanRomName(input: string): string | null {
   const cleaned = base
     .normalize("NFC")
     .replace(/\s+/g, " ")
-    // eslint-disable-next-line no-control-regex
+    // oxlint-disable-next-line no-control-regex -- stripping control characters is the point
     .replace(/[\u0000-\u001f\u007f<>:"|?*]/g, "")
     .trim();
   const dot = cleaned.lastIndexOf(".");

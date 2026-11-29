@@ -15,6 +15,7 @@ export class Emulator {
   readonly audio = AudioRing.create(AUDIO_RING_FRAMES);
   private readonly controls = Controls.create();
   private readonly worker: Comlink.Remote<EmulatorWorkerApi>;
+  private readonly thread: Worker;
   private readonly workerFailed: Promise<never>;
   private context: AudioContext | null = null;
   private audioAttached = false;
@@ -27,6 +28,7 @@ export class Emulator {
       type: "module",
       name: "emulator",
     });
+    this.thread = worker;
     this.worker = Comlink.wrap<EmulatorWorkerApi>(worker);
     // A worker whose script fails to load never answers Comlink calls; turn that into an error.
     this.workerFailed = new Promise((_, reject) =>
@@ -45,9 +47,22 @@ export class Emulator {
       audio: emulator.audio.sab,
       controls: emulator.controls.sab,
     });
-    const { version } = await Promise.race([init, emulator.workerFailed]);
-    emulator.version = version;
-    return emulator;
+    try {
+      const { version } = await Promise.race([init, emulator.workerFailed]);
+      emulator.version = version;
+      return emulator;
+    } catch (error) {
+      emulator.dispose();
+      throw error;
+    }
+  }
+
+  /** Stops the worker and audio for good (e.g. when the component that created it unmounts). */
+  dispose(): void {
+    this.poweredOn = false;
+    this.thread.terminate();
+    void this.context?.close().catch(() => {});
+    this.context = null;
   }
 
   get isOn(): boolean {
@@ -119,10 +134,6 @@ export class Emulator {
       await this.worker.setRunning(false);
       await this.context?.suspend();
     }
-  }
-
-  async reset(): Promise<void> {
-    await this.worker.reset();
   }
 
   loadedUrls(): Promise<string[]> {

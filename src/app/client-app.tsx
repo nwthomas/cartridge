@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 
-// The whole handheld is browser-only (Web Workers, WebGL, AudioWorklet, IndexedDB).
-export const ClientApp = dynamic(() => import("../gamekid/Gamekid").then((m) => m.Gamekid), {
+// The whole app is browser-only (Web Workers, AudioWorklet, IndexedDB, canvas).
+export const ClientApp = dynamic(() => import("../ui/App").then((m) => m.App), {
   ssr: false,
 });

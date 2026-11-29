@@ -28,14 +28,11 @@ interface WasmModule {
   _gk_load_rom(_0: number, _1: number, _2: number, _3: number): number;
   _gk_run_frame(): void;
   _gk_set_keys(_0: number): void;
-  _gk_reset(): void;
   _gk_width(): number;
   _gk_height(): number;
   _gk_frame_buffer(): number;
   _gk_stride(): number;
   _gk_is_cgb(): number;
-  _gk_title(): number;
-  _gk_frame_counter(): number;
   _gk_audio_init(_0: number): void;
   _gk_audio_pull(): number;
   _gk_audio_samples(): number;

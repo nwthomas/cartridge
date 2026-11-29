@@ -1,0 +1,31 @@
+import "server-only";
+import { NextResponse } from "next/server";
+import { cleanRomName } from "../library/names";
+import { StorageNotConfiguredError } from "./s3-client";
+
+export function json(body: unknown, status = 200): NextResponse {
+  return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+/** Turns a storage failure into a JSON error the on-screen menu can show. */
+export function storageError(error: unknown): NextResponse {
+  if (error instanceof StorageNotConfiguredError) return json({ error: error.message }, 503);
+  console.error("gamekid: storage request failed", error);
+  return json({ error: `Storage request failed (${error instanceof Error ? error.name : "unknown error"})` }, 502);
+}
+
+/** A ROM name from a request, accepted only if it's already in its clean form. */
+export function parseRomName(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  return cleanRomName(raw) === raw ? raw : null;
+}
+
+/** A byte size from a request body, within (0, max]. */
+export function parseSize(raw: unknown, max: number): number | null {
+  return typeof raw === "number" && Number.isInteger(raw) && raw > 0 && raw <= max ? raw : null;
+}
+
+export async function readJson(request: Request): Promise<Record<string, unknown>> {
+  const body: unknown = await request.json().catch(() => null);
+  return body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+}

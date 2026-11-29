@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { loginCode } from "../../server/auth";
+import { loginCode } from "../../server/session";
 import { LoginForm } from "./login-form";
 
 export const metadata = { title: "Gamekid · Sign in" };

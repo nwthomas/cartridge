@@ -80,8 +80,9 @@ compile_commands.json
 
 # --- ROMs and saves -------------------------------------------------------------
 
-# My own ROMs and saves stay local
+# My own ROMs and saves stay local; test ROMs are rebuilt with `make test-roms`
 /roms/
+/test-roms/build/
 *.gb
 *.gbc
 *.gba
@@ -95,3 +96,6 @@ next-env.d.ts
 *.tsbuildinfo
 # Bundled from src/audio/worklet.ts by `bun run build:worklet` (dev/build run it)
 /public/audio-worklet.js
+
+# Local preview config for Claude Code
+/.claude/launch.json

@@ -1,9 +1,8 @@
 // Keeps a running game's save on this device (IndexedDB) and in the bucket.
 import type { Emulator } from "../core/emulator";
 import { markSaveSynced, readLocalSave, storeSyncedSave, writeLocalSave } from "./local";
-import { downloadSave, fetchRemoteSave } from "./remote";
+import { downloadSave, fetchRemoteSave, RemoteError, uploadSave } from "./remote";
 import { chooseSave } from "./saves";
-import { uploadSave } from "./remote";
 
 const POLL_MS = 1500;
 const UPLOAD_DELAY_MS = 4000;
@@ -38,14 +37,29 @@ export class SaveSync {
   private uploading: Promise<void> | null = null;
   private again = false;
 
-  constructor(
-    private readonly emulator: Emulator,
-    readonly name: string,
-  ) {}
+  private readonly emulator: Emulator;
+  readonly name: string;
+
+  constructor(emulator: Emulator, name: string) {
+    this.emulator = emulator;
+    this.name = name;
+  }
 
   start(needsUpload: boolean): void {
-    this.poller = setInterval(() => void this.poll(), POLL_MS);
+    this.resume();
     if (needsUpload) this.scheduleUpload(1000);
+  }
+
+  /** Polls while the game runs; a paused game can't write its save. */
+  resume(): void {
+    this.poller ??= setInterval(() => void this.poll(), POLL_MS);
+  }
+
+  /** Saves now and stops polling until resume(). */
+  async pause(): Promise<void> {
+    if (this.poller) clearInterval(this.poller);
+    this.poller = null;
+    await this.flush();
   }
 
   /** Saves now: pulls any new save from the game, stores it, and uploads it. */
@@ -56,10 +70,8 @@ export class SaveSync {
     await this.upload();
   }
 
-  async stop(): Promise<void> {
-    if (this.poller) clearInterval(this.poller);
-    this.poller = null;
-    await this.flush();
+  stop(): Promise<void> {
+    return this.pause();
   }
 
   private async poll(schedule = true): Promise<void> {
@@ -93,8 +105,10 @@ export class SaveSync {
         const etag = await uploadSave(this.name, new Uint8Array(save.bytes));
         await markSaveSynced(this.name, save.updatedAt, etag);
       } catch (error) {
-        // Offline or storage down: the save stays marked dirty and goes up next time.
-        console.error("gamekid: save upload failed, will retry", error);
+        // The save stays marked dirty and goes up next time. Being offline is expected,
+        // so only other failures are reported as errors.
+        const offline = error instanceof RemoteError && error.status === 0;
+        (offline ? console.warn : console.error)("gamekid: save upload failed, will retry", error);
       } finally {
         this.uploading = null;
         if (this.again) {

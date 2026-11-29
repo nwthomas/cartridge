@@ -137,12 +137,6 @@ EMSCRIPTEN_KEEPALIVE void gk_set_keys(uint32_t keys) {
   }
 }
 
-EMSCRIPTEN_KEEPALIVE void gk_reset(void) {
-  if (core) {
-    core->reset(core);
-  }
-}
-
 EMSCRIPTEN_KEEPALIVE unsigned gk_width(void) {
   unsigned w = 0, h = 0;
   if (core) {
@@ -173,19 +167,6 @@ EMSCRIPTEN_KEEPALIVE int gk_is_cgb(void) {
   }
   const struct GB* gb = core->board;
   return (gb->model & GB_MODEL_CGB) ? 1 : 0;
-}
-
-EMSCRIPTEN_KEEPALIVE const char* gk_title(void) {
-  static struct mGameInfo info;
-  memset(&info, 0, sizeof(info));
-  if (core) {
-    core->getGameInfo(core, &info);
-  }
-  return info.title;
-}
-
-EMSCRIPTEN_KEEPALIVE int gk_frame_counter(void) {
-  return core ? (int) core->frameCounter(core) : 0;
 }
 
 EMSCRIPTEN_KEEPALIVE void gk_audio_init(unsigned sampleRate) {

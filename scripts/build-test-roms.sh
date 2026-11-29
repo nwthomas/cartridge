@@ -4,7 +4,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$ROOT/test-roms"
-OUT="$ROOT/roms/test"
+OUT="$ROOT/test-roms/build"
 TMP="$ROOT/build/test-roms"
 mkdir -p "$OUT" "$TMP"
 

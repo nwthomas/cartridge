@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Button } from "../core/types";
-import { dpadMask, faceMask } from "./layout";
+import { dpadMask, faceMask } from "./touch";
 
 describe("dpadMask (screen coordinates, y down)", () => {
   test("cardinal directions", () => {

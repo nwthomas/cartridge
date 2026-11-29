@@ -22,6 +22,7 @@ let sampleRate: number | null = null; // null = no audio output: pace by wall cl
 let lastTick = 0;
 let wallClockDebt = 0;
 let lastSaveHash = 0;
+let timer: ReturnType<typeof setTimeout> | null = null;
 
 /** FNV-1a: cheap change detection for save memory (≤ 128 KB). */
 function hashBytes(bytes: Uint8Array | null): number {
@@ -39,6 +40,15 @@ function step(): void {
   frames.publish(f.pixels, f.stride, f.width, f.height);
   const { samples, frames: n } = c.pullAudio();
   if (sampleRate !== null) audio.write(samples, n);
+}
+
+/** Ticks only while a game runs, so a paused app (menu, background) costs nothing. */
+function schedule(): void {
+  if (timer !== null || !loaded || !running) return;
+  timer = setTimeout(() => {
+    timer = null;
+    tick();
+  }, TICK_MS);
 }
 
 function tick(): void {
@@ -63,7 +73,7 @@ function tick(): void {
     }
   }
   lastTick = now;
-  setTimeout(tick, TICK_MS);
+  schedule();
 }
 
 const api = {
@@ -75,8 +85,6 @@ const api = {
     // Resample from the start so the core's audio buffer is always drained, even while
     // running silently. setAudio() switches to the real output rate.
     core.initAudio(48000);
-    lastTick = performance.now();
-    tick();
     return { version: core.version };
   },
 
@@ -98,7 +106,9 @@ const api = {
   setRunning(on: boolean): void {
     running = on;
     wallClockDebt = 0;
-    if (!on) audio.clear();
+    lastTick = performance.now();
+    if (on) schedule();
+    else audio.clear();
   },
 
   setAudio(rate: number | null): void {
@@ -106,10 +116,6 @@ const api = {
     sampleRate = rate;
     audio.clear();
     audio.resetStats();
-  },
-
-  reset(): void {
-    core?.reset();
   },
 
   /**
