@@ -9,11 +9,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <mgba-util/vfs.h>
 #include <mgba/core/config.h>
 #include <mgba/core/core.h>
 #include <mgba/core/version.h>
 #include <mgba/internal/gb/gb.h>
-#include <mgba-util/vfs.h>
 
 // Big enough for the largest screen (GBA 240x160, or GB with SGB borders 256x224).
 #define GK_MAX_WIDTH 256

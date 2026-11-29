@@ -1,5 +1,25 @@
-# Logs
-logs
+# --- Build output ---------------------------------------------------------------
+
+# Vite
+/dist
+/dist-ssr
+# Native build of mGBA (regenerate with `make core`)
+/build
+# Generated core, imported by the app (regenerate with `make core`)
+/src/core/wasm/
+
+# --- TypeScript / Node ----------------------------------------------------------
+
+node_modules/
+*.tsbuildinfo
+.eslintcache
+coverage/
+*.local
+.env
+.env.*
+!.env.example
+
+# Package manager logs
 *.log
 npm-debug.log*
 yarn-debug.log*
@@ -8,25 +28,55 @@ pnpm-debug.log*
 bun-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
-*.local
+# --- C / C++ --------------------------------------------------------------------
 
-# Editor directories and files
+# Dependency files and precompiled headers
+*.d
+*.gch
+*.pch
+
+# Object files and libraries
+*.o
+*.obj
+*.a
+*.la
+*.lo
+*.lib
+
+# Shared libraries and WebAssembly outside the generated core
+*.so
+*.so.*
+*.dylib
+*.dll
+
+# Executables and debug info
+*.exe
+*.out
+*.elf
+*.pdb
+*.dwo
+*.su
+
+# clangd and compile databases
+.cache/
+compile_commands.json
+
+# --- Editors --------------------------------------------------------------------
+
 .vscode/*
 !.vscode/extensions.json
-.idea
-.DS_Store
+.idea/
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
 
-# Native build output (regenerate with `make core`)
-build/
-src/core/wasm/
+# --- macOS ----------------------------------------------------------------------
+
+.DS_Store
+
+# --- ROMs and saves -------------------------------------------------------------
 
 # My own ROMs and saves stay local
 roms/

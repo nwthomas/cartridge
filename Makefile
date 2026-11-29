@@ -1,7 +1,11 @@
-.PHONY: build clean core core-debug dev help install lint preview typecheck
+.PHONY: build check clean core core-debug dev fmt fmt-check fmt-c fmt-check-c fmt-ts fmt-check-ts help install lint lint-c lint-ts preview test test-roms typecheck
 
 CORE := src/core/wasm/mgba.js
 ENSURE_CORE = @test -f $(CORE) || $(MAKE) core
+C_SOURCES := $(wildcard native/*.c native/*.h)
+CLANG_FORMAT ?= $(if $(shell command -v xcrun),xcrun clang-format,clang-format)
+
+check: fmt-check lint typecheck test ## Run everything CI runs (needs the core: make core)
 
 build: ## Build the production app into dist/ (builds the core first if missing)
 	$(ENSURE_CORE)
@@ -16,6 +20,22 @@ core: ## Compile the mGBA core + C glue to WebAssembly (release, -O3)
 core-debug: ## Compile the mGBA core with debug info and assertions
 	./scripts/build-core.sh debug
 
+fmt: fmt-ts fmt-c ## Format TypeScript and C
+
+fmt-c: ## Format native/ with clang-format
+	$(CLANG_FORMAT) -i $(C_SOURCES)
+
+fmt-check: fmt-check-ts fmt-check-c ## Check formatting of TypeScript and C without changing files
+
+fmt-check-c: ## Check native/ formatting with clang-format
+	$(CLANG_FORMAT) --dry-run -Werror $(C_SOURCES)
+
+fmt-check-ts: ## Check TypeScript formatting with oxfmt
+	bun run fmt:check
+
+fmt-ts: ## Format TypeScript (and JSON, HTML, CSS) with oxfmt
+	bun run fmt
+
 dev: ## Start the Vite dev server with COOP/COEP headers (builds the core first if missing)
 	$(ENSURE_CORE)
 	bun run dev
@@ -27,11 +47,22 @@ install: ## Install JS dependencies and fetch the mGBA submodule
 	git submodule update --init vendor/mgba
 	bun install
 
-lint: ## Lint the app with oxlint
+lint: lint-ts lint-c ## Run every linter with warnings as errors
+
+lint-c: ## Compile native/ strictly and run clang-tidy on it (needs emsdk, brew install llvm)
+	./scripts/lint-c.sh
+
+lint-ts: ## Lint TypeScript with oxlint, warnings as errors
 	bun run lint
 
 preview: ## Serve the production build locally with COOP/COEP headers
 	bun run preview
 
+test: ## Run the unit tests with bun test
+	bun run test
+
+test-roms: ## Assemble gamekid's own GB/GBC/GBA input-test ROMs into roms/test/ (needs rgbds + llvm)
+	./scripts/build-test-roms.sh
+
 typecheck: ## Type-check the app without emitting
-	bunx tsc -b
+	bun run typecheck

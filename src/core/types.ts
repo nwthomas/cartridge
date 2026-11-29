@@ -5,6 +5,9 @@ export const Platform = {
 } as const
 export type Platform = (typeof Platform)[keyof typeof Platform]
 
+/** The hardware being emulated: picks the shell, shader and button layout. */
+export type System = 'gb' | 'gbc' | 'gba'
+
 // Button bit positions passed to setButtons (same for GB and GBA; GB ignores L/R).
 export const Button = {
   A: 1 << 0,
@@ -18,10 +21,15 @@ export const Button = {
   R: 1 << 8,
   L: 1 << 9,
 } as const
+export type ButtonName = keyof typeof Button
 export type ButtonMask = number
 
 export interface RomInfo {
-  platform: Platform
+  system: System
+  title: string
   width: number
   height: number
 }
+
+/** Both GB (4194304 Hz / 70224) and GBA (16777216 Hz / 280896) run at this rate. */
+export const FRAMES_PER_SECOND = 59.7275

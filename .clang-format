@@ -1,0 +1,13 @@
+# C style for native/ (clang-format, from Xcode or LLVM). vendor/mgba keeps its own.
+BasedOnStyle: LLVM
+IndentWidth: 2
+ColumnLimit: 100
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+IndentCaseLabels: false
+PointerAlignment: Left
+SpaceAfterCStyleCast: true
+ContinuationIndentWidth: 2
+BracedInitializerIndentWidth: 2
+SortIncludes: CaseSensitive

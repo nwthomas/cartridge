@@ -9,17 +9,10 @@ BUILD="$ROOT/build/mgba-wasm"
 OUT="$ROOT/src/core/wasm"
 MODE="${1:-release}" # release | debug
 
-# Find Emscripten: already on PATH, $EMSDK, or ~/Developer/emsdk.
-if ! command -v emcc >/dev/null 2>&1; then
-  for dir in "${EMSDK:-}" "$HOME/Developer/emsdk" "$HOME/emsdk"; do
-    if [[ -n "$dir" && -f "$dir/emsdk_env.sh" ]]; then
-      # shellcheck disable=SC1091
-      source "$dir/emsdk_env.sh" >/dev/null 2>&1
-      break
-    fi
-  done
-fi
-command -v emcc >/dev/null 2>&1 || { echo "emcc not found: install emsdk or set EMSDK" >&2; exit 1; }
+# shellcheck source=scripts/emsdk-env.sh
+source "$ROOT/scripts/emsdk-env.sh"
+# --emit-tsd runs the project's own TypeScript.
+export PATH="$ROOT/node_modules/.bin:$PATH"
 
 if [[ ! -f "$MGBA/CMakeLists.txt" ]]; then
   git -C "$ROOT" submodule update --init vendor/mgba

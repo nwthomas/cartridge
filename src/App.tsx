@@ -1,85 +1,125 @@
 import * as stylex from '@stylexjs/stylex'
-import { use, Suspense } from 'react'
+import { Suspense, use, useCallback, useState } from 'react'
 import type { Core } from './core/mgba'
-import { colors, fonts, radii, space } from './styles/tokens.stylex'
+import type { RomInfo } from './core/types'
+import { KEY_LEGEND } from './input/keyboard'
+import { colors, fonts, space } from './styles/tokens.stylex'
+import { Player } from './ui/Player'
+import { RomPicker } from './ui/RomPicker'
 
 interface Props {
   corePromise: Promise<Core>
 }
 
-// Phase 0 status screen: proves cross-origin isolation and that the WASM core loads.
 export default function App({ corePromise }: Props) {
-  const isolated = globalThis.crossOriginIsolated === true
-  const sab = typeof SharedArrayBuffer !== 'undefined'
-
   return (
     <main {...stylex.props(styles.page)}>
-      <h1 {...stylex.props(styles.title)}>gamekid</h1>
-      <dl {...stylex.props(styles.card)}>
-        <Row label="Cross-origin isolated" ok={isolated} value={String(isolated)} />
-        <Row label="SharedArrayBuffer" ok={sab} value={sab ? 'available' : 'missing'} />
-        <Suspense fallback={<Row label="mGBA core" value="loading…" />}>
-          <CoreRow corePromise={corePromise} />
-        </Suspense>
-      </dl>
+      <Suspense fallback={<p {...stylex.props(styles.muted)}>Loading emulator core…</p>}>
+        <Emulator corePromise={corePromise} />
+      </Suspense>
     </main>
   )
 }
 
-function CoreRow({ corePromise }: Props) {
+// Phase 1: main-thread emulator with a plain canvas and keyboard input.
+function Emulator({ corePromise }: Props) {
   const core = use(corePromise)
-  return <Row label="mGBA core" ok value={core.version} testId="core-version" />
-}
+  const [rom, setRom] = useState<RomInfo | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
-function Row({ label, value, ok, testId }: { label: string; value: string; ok?: boolean; testId?: string }) {
+  const loadFile = useCallback(
+    async (file: File) => {
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      const info = core.loadRom(bytes)
+      if (info) {
+        setRom(info)
+        setError(null)
+      } else {
+        setError(`“${file.name}” isn't a Game Boy, Game Boy Color or Game Boy Advance ROM.`)
+      }
+    },
+    [core],
+  )
+
+  const isolated = globalThis.crossOriginIsolated === true
+
   return (
-    <div {...stylex.props(styles.row)}>
-      <dt {...stylex.props(styles.label)}>{label}</dt>
-      <dd {...stylex.props(styles.value, ok === true && styles.ok, ok === false && styles.error)} data-testid={testId}>
-        {value}
-      </dd>
-    </div>
+    <>
+      <header {...stylex.props(styles.header)}>
+        <h1 {...stylex.props(styles.title)}>gamekid</h1>
+        <span {...stylex.props(styles.muted)} data-testid="core-version">
+          mGBA {core.version}
+        </span>
+        <span {...stylex.props(isolated ? styles.ok : styles.error)} data-testid="isolation">
+          {isolated ? 'cross-origin isolated' : 'NOT cross-origin isolated'}
+        </span>
+      </header>
+
+      {rom ? <Player core={core} rom={rom} /> : null}
+      <RomPicker onFile={loadFile} compact={rom !== null} />
+      {error && (
+        <p {...stylex.props(styles.error)} role="alert">
+          {error}
+        </p>
+      )}
+
+      <dl {...stylex.props(styles.legend)}>
+        {KEY_LEGEND.map(([keys, button]) => (
+          <div key={button} {...stylex.props(styles.legendRow)}>
+            <dt {...stylex.props(styles.muted)}>{keys}</dt>
+            <dd {...stylex.props(styles.legendValue)}>{button}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
   )
 }
 
 const styles = stylex.create({
   page: {
     minHeight: '100%',
-    display: 'grid',
-    placeContent: 'center',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
     gap: space.lg,
     padding: space.lg,
     color: colors.text,
     backgroundColor: colors.bg,
     fontFamily: fonts.body,
   },
+  header: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    justifyContent: 'center',
+    columnGap: space.md,
+    rowGap: space.xs,
+    fontSize: '13px',
+  },
   title: {
     margin: 0,
-    fontSize: '28px',
+    fontSize: '24px',
     fontWeight: 700,
     letterSpacing: '-0.02em',
   },
-  card: {
-    margin: 0,
-    display: 'grid',
-    gap: space.sm,
-    padding: space.md,
-    minWidth: 'min(420px, 100%)',
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
-  },
-  row: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    gap: space.md,
-  },
-  label: {
-    color: colors.textMuted,
-  },
-  value: {
-    margin: 0,
-    fontFamily: fonts.mono,
-  },
+  muted: { color: colors.textMuted },
   ok: { color: colors.ok },
   error: { color: colors.error },
+  legend: {
+    margin: 0,
+    display: 'flex',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: space.md,
+    fontSize: '12px',
+  },
+  legendRow: {
+    display: 'flex',
+    gap: space.xs,
+  },
+  legendValue: {
+    margin: 0,
+    fontWeight: 600,
+  },
 })

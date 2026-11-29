@@ -1,7 +1,16 @@
 // Typed wrapper around the mGBA WASM module built by scripts/build-core.sh.
 // This is the only file that knows about mGBA; the rest of the app uses `Core`.
 import createMgba, { type MainModule } from './wasm/mgba.js'
-import type { ButtonMask, Platform, RomInfo } from './types'
+import { Platform, type ButtonMask, type RomInfo, type System } from './types'
+
+export interface Frame {
+  /** One 32-bit pixel per entry, bytes R, G, B, X (alpha byte is undefined). */
+  pixels: Uint32Array
+  /** Row stride in pixels. */
+  stride: number
+  width: number
+  height: number
+}
 
 export interface Core {
   readonly version: string
@@ -10,14 +19,15 @@ export interface Core {
   runFrame(): void
   setButtons(mask: ButtonMask): void
   reset(): void
-  /** RGBX pixels for the current frame. Valid until the next runFrame; row stride = `stride` pixels. */
-  frame(): { pixels: Uint8Array; stride: number; width: number; height: number }
+  /** The current frame. A view into WASM memory: valid until the next runFrame. */
+  frame(): Frame
 }
 
 export async function loadCore(): Promise<Core> {
   const m: MainModule = await createMgba()
 
-  const version = `${m.UTF8ToString(m._gk_version())} (${m.UTF8ToString(m._gk_git_commit())})`
+  const str = (ptr: number) => m.UTF8ToString(ptr)
+  const version = `${str(m._gk_version())} (${str(m._gk_git_commit())})`
 
   return {
     version,
@@ -28,7 +38,8 @@ export async function loadCore(): Promise<Core> {
         m.HEAPU8.set(bytes, ptr)
         const platform = m._gk_load_rom(ptr, bytes.byteLength)
         if (platform < 0) return null
-        return { platform: platform as Platform, width: m._gk_width(), height: m._gk_height() }
+        const system: System = platform === Platform.GBA ? 'gba' : m._gk_is_cgb() ? 'gbc' : 'gb'
+        return { system, title: str(m._gk_title()).trim(), width: m._gk_width(), height: m._gk_height() }
       } finally {
         m._free(ptr)
       }
@@ -40,11 +51,10 @@ export async function loadCore(): Promise<Core> {
 
     frame() {
       const stride = m._gk_stride()
-      const width = m._gk_width()
       const height = m._gk_height()
       // Re-read HEAPU8 each time: memory growth replaces the underlying buffer.
-      const pixels = m.HEAPU8.subarray(m._gk_frame_buffer(), m._gk_frame_buffer() + stride * height * 4)
-      return { pixels, stride, width, height }
+      const pixels = new Uint32Array(m.HEAPU8.buffer, m._gk_frame_buffer(), stride * height)
+      return { pixels, stride, width: m._gk_width(), height }
     },
   }
 }

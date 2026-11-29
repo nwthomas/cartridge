@@ -109,7 +109,8 @@ native/
 vendor/mgba/   git submodule (pinned tag)
 scripts/
   build-core.sh  emcmake/emmake libmgba (GB+GBA, no frontends/SDL/Qt/ffmpeg) + glue → public/core/
-roms/          my own test ROMs (gitignored)
+test-roms/     sources for gamekid's own input-test ROMs (GB/GBC asm, GBA ARM asm)
+roms/          built test ROMs + my own ROMs (gitignored)
 ```
 
 ## Phases
@@ -119,7 +120,7 @@ roms/          my own test ROMs (gitignored)
 - StyleX set up through its Vite plugin, with a `tokens.stylex.ts` theme file and the StyleX ESLint plugin.
 - Install Emscripten (`brew install emscripten` or emsdk). Add mGBA as a submodule pinned to a release tag.
 - `scripts/build-core.sh`: build libmgba with every frontend and optional dependency off (no Qt, SDL, ffmpeg, Lua, debuggers, or libpng/zlib unless needed), then compile `native/glue.c` with `-sMODULARIZE -sEXPORT_ES6` and keep the build small.
-- Test ROMs: build tiny ones for each system. GB/GBC with GBDK-2020 or RGBDS; GBA with devkitARM/libtonc or Butano.
+- Test ROMs: build tiny ones for each system (`make test-roms`). GB/GBC with RGBDS; GBA hand-written ARM assembled with Homebrew LLVM (`llvm-mc`), so devkitARM isn't needed until I write real GBA games.
 - **Done when:** `make dev` serves a cross-origin-isolated page, and the WASM core loads and reports its version.
 
 ### 1. Boot ROMs (main thread, plain canvas)
