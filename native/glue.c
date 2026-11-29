@@ -12,6 +12,7 @@
 #include <mgba/core/config.h>
 #include <mgba/core/core.h>
 #include <mgba/core/version.h>
+#include <mgba/internal/gb/gb.h>
 #include <mgba-util/vfs.h>
 
 // Big enough for the largest screen (GBA 240x160, or GB with SGB borders 256x224).
@@ -21,7 +22,7 @@
 // Matches the JS `Platform` values in src/core/types.ts.
 enum {
   GK_PLATFORM_NONE = -1,
-  GK_PLATFORM_GB = 0, // DMG or GBC (told apart in a later phase)
+  GK_PLATFORM_GB = 0, // DMG or GBC; gk_is_cgb() tells them apart
   GK_PLATFORM_GBA = 1,
 };
 
@@ -149,6 +150,26 @@ EMSCRIPTEN_KEEPALIVE mColor* gk_frame_buffer(void) {
 
 EMSCRIPTEN_KEEPALIVE unsigned gk_stride(void) {
   return GK_MAX_WIDTH;
+}
+
+// 1 if a GB-platform game is running on Game Boy Color hardware (the model mGBA
+// picked from the cartridge header), 0 for DMG/SGB or for GBA.
+EMSCRIPTEN_KEEPALIVE int gk_is_cgb(void) {
+  if (!core || core->platform(core) != mPLATFORM_GB) {
+    return 0;
+  }
+  const struct GB* gb = core->board;
+  return (gb->model & GB_MODEL_CGB) ? 1 : 0;
+}
+
+// Internal title from the ROM header (up to 16 chars). Valid until the next call.
+EMSCRIPTEN_KEEPALIVE const char* gk_title(void) {
+  static struct mGameInfo info;
+  memset(&info, 0, sizeof(info));
+  if (core) {
+    core->getGameInfo(core, &info);
+  }
+  return info.title;
 }
 
 EMSCRIPTEN_KEEPALIVE int gk_frame_counter(void) {
