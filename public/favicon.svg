@@ -1,9 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="50 50 1100 1100">
-  <!-- cartridge icon: transparent background, square viewBox centred on the device -->
-  <path fill="#bbbbbb" d="M250 50H950V975A175 175 0 0 1 775 1150H250Z"/>
-  <path fill="#465a67" d="M325 150H875V500A75 75 0 0 1 800 575H325Z"/>
-  <rect fill="#9c9e28" x="425" y="200" width="350" height="325"/>
-  <path fill="#465a67" d="M387.5 750h75v62.5H525v75h-62.5V950h-75v-62.5H325v-75h62.5Z"/>
-  <circle fill="#8b0e4d" cx="700" cy="887.5" r="50"/>
-  <circle fill="#8b0e4d" cx="825" cy="812.5" r="50"/>
+  <!-- cartridge icon: a handheld game cartridge, transparent background, square viewBox centred on it -->
+  <!-- shell, with the narrower contact edge at the bottom -->
+  <path fill="#bbbbbb" d="M130 190H1070A80 80 0 0 1 1150 270V900H1100V1010H100V900H50V270A80 80 0 0 1 130 190Z"/>
+  <rect fill="#465a67" x="480" y="225" width="240" height="40" rx="20"/>
+  <!-- label -->
+  <path fill="#465a67" d="M170 310H1030V770A90 90 0 0 1 940 860H170Z"/>
+  <!-- label art: a white label with a bold red title badge, a star and a sunflower -->
+  <rect fill="#f7f3e8" x="230" y="370" width="740" height="430"/>
+  <rect fill="#d8392b" x="300" y="420" width="470" height="150" rx="75"/>
+  <g fill="#f7f3e8">
+    <rect x="355" y="470" width="50" height="50" rx="12"/>
+    <rect x="420" y="470" width="50" height="50" rx="25"/>
+    <rect x="485" y="470" width="50" height="50" rx="12"/>
+    <rect x="550" y="470" width="50" height="50" rx="12"/>
+    <rect x="615" y="470" width="90" height="50" rx="25"/>
+  </g>
+  <path fill="#f2c230" stroke="#f7f3e8" stroke-width="14" stroke-linejoin="round" d="M820 400L846 456L907 462L861 503L874 563L820 532L766 563L779 503L733 462L794 456Z"/>
+  <path fill="#5c9a4e" d="M593 800V690H607V800Z"/>
+  <path fill="#5c9a4e" d="M600 760C570 735 545 740 530 755C560 770 580 770 600 760Z"/>
+  <path fill="#5c9a4e" d="M600 740C630 715 655 720 670 735C640 750 620 750 600 740Z"/>
+  <g fill="#f2c230" transform="translate(600 655)">
+    <ellipse rx="16" ry="34" transform="rotate(0) translate(0 -34)"/>
+    <ellipse rx="16" ry="34" transform="rotate(45) translate(0 -34)"/>
+    <ellipse rx="16" ry="34" transform="rotate(90) translate(0 -34)"/>
+    <ellipse rx="16" ry="34" transform="rotate(135) translate(0 -34)"/>
+    <ellipse rx="16" ry="34" transform="rotate(180) translate(0 -34)"/>
+    <ellipse rx="16" ry="34" transform="rotate(225) translate(0 -34)"/>
+    <ellipse rx="16" ry="34" transform="rotate(270) translate(0 -34)"/>
+    <ellipse rx="16" ry="34" transform="rotate(315) translate(0 -34)"/>
+  </g>
+  <circle fill="#7a4a2a" cx="600" cy="655" r="24"/>
 </svg>
