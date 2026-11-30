@@ -10,6 +10,8 @@ const TARGET_LATENCY_S = 0.06;
 const FRAME_MS = 1000 / FRAMES_PER_SECOND;
 const MAX_FRAMES_PER_TICK = 4; // beyond this we drop time rather than fast-forward
 const TICK_MS = 2;
+/** Audio that stops draining this long (e.g. iOS after sleep) hands pacing to the wall clock. */
+const AUDIO_STALL_MS = 300;
 
 let core: Core | null = null;
 let frames: FrameBuffer;
@@ -21,6 +23,9 @@ let running = false;
 let sampleRate: number | null = null; // null = no audio output: pace by wall clock
 let lastTick = 0;
 let wallClockDebt = 0;
+let lastRead = 0;
+let lastDrain = 0;
+let stalled = false;
 let lastSaveHash = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -55,7 +60,19 @@ function tick(): void {
   const now = performance.now();
   if (loaded && running) {
     let ran = 0;
-    if (sampleRate !== null) {
+    const read = audio.readPosition();
+    if (read !== lastRead) {
+      lastRead = read;
+      lastDrain = now;
+      if (stalled) {
+        // Audio is back: drop what piled up while it was stuck, so it doesn't lag.
+        stalled = false;
+        audio.clear();
+      }
+    } else if (sampleRate !== null && now - lastDrain > AUDIO_STALL_MS) {
+      stalled = true;
+    }
+    if (sampleRate !== null && !stalled) {
       const target = Math.min(audio.capacity / 2, sampleRate * TARGET_LATENCY_S);
       while (audio.available() < target && ran < MAX_FRAMES_PER_TICK) {
         step();
@@ -106,7 +123,7 @@ const api = {
   setRunning(on: boolean): void {
     running = on;
     wallClockDebt = 0;
-    lastTick = performance.now();
+    lastTick = lastDrain = performance.now();
     if (on) schedule();
     else audio.clear();
   },
@@ -114,6 +131,10 @@ const api = {
   setAudio(rate: number | null): void {
     if (rate !== null && rate !== sampleRate) core!.initAudio(rate);
     sampleRate = rate;
+    // Twice the target: room for jitter, but the sound can never drift far behind the picture.
+    audio.setMaxLatency(rate === null ? 0 : 2 * Math.round(Math.min(audio.capacity / 2, rate * TARGET_LATENCY_S)));
+    stalled = false;
+    lastDrain = performance.now();
     audio.clear();
     audio.resetStats();
   },

@@ -232,6 +232,12 @@ export function App() {
       try {
         await deleteRemoteRom(entry.name);
         await deleteLocalRom(entry.name).catch(() => {});
+        if (latest.current.game?.name === entry.name) {
+          // Nothing left to resume. The save is kept, as for any deleted game.
+          await saveSync.current?.stop();
+          saveSync.current = null;
+          setGame(null);
+        }
         await refreshLibrary();
         show({
           kind: "message",

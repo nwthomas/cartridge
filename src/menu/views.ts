@@ -118,7 +118,7 @@ export function menuView({ screen, cursor }: MenuState, ctx: ViewContext): MenuV
 export interface SystemInfo {
   version: string | null;
   isolated: boolean;
-  audio: { state: string; sampleRate: number } | null;
+  audio: { state: string; sampleRate: number; delayMs: number | null } | null;
   online: boolean;
   persisted: boolean | null;
   onDevice: number;
@@ -132,6 +132,7 @@ export function systemRows(info: SystemInfo): Array<[string, string]> {
     ["Core", info.version ? `mGBA ${info.version.split(" ")[0]}` : "starting…"],
     ["Isolated", info.isolated ? "yes" : "no"],
     ["Audio", info.audio ? `${info.audio.state} ${info.audio.sampleRate / 1000} kHz` : "tap to start"],
+    ["Audio delay", info.audio?.delayMs == null ? "unknown" : `${Math.round(info.audio.delayMs)} ms`],
     ["Network", info.online ? "online" : "offline"],
     ["Storage", info.persisted === null ? "…" : info.persisted ? "kept" : "may be cleared"],
     ["On device", `${info.onDevice} games`],

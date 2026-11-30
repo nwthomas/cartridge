@@ -66,11 +66,26 @@ describe("AudioRing", () => {
     expect(ring.underruns).toBe(0);
   });
 
-  test("clear drops buffered audio", () => {
+  test("clear drops buffered audio, applied by the reader", () => {
     const ring = AudioRing.create(8);
     ring.write(frames(5), 5);
     ring.clear();
     expect(ring.available()).toBe(0);
+    ring.write(frames(2, 40), 2); // written after the clear: kept
+    expect(ring.available()).toBe(2);
+    const l = new Float32Array(4);
+    expect(ring.read(l, new Float32Array(4))).toBe(2);
+    expect([...l]).toEqual([40, 41, 0, 0]);
+  });
+
+  test("the reader skips ahead when too much is queued", () => {
+    const ring = AudioRing.create(16);
+    ring.setMaxLatency(8);
+    ring.write(frames(12), 12);
+    const l = new Float32Array(2);
+    ring.read(l, new Float32Array(2));
+    expect([...l]).toEqual([8, 9]); // jumped to the newest 4 frames
+    expect(ring.available()).toBe(2);
   });
 
   test("keeps working when the 32-bit counters wrap", () => {

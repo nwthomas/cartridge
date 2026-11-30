@@ -6,6 +6,8 @@ import type { EmulatorWorkerApi } from "./worker";
 
 /** ~170 ms at 48 kHz: room for the target latency plus a few frames of slack. */
 const AUDIO_RING_FRAMES = 8192;
+/** Mirrors the worker's TARGET_LATENCY_S: how much audio it keeps queued. */
+const TARGET_LATENCY_MS = 60;
 
 /** Bundled from src/audio/worklet.ts by `bun run build:worklet`. */
 const WORKLET_URL = "/audio-worklet.js";
@@ -97,6 +99,12 @@ export class Emulator {
    */
   unlockAudio(): void {
     try {
+      if (this.context?.state === "closed") {
+        // iOS can close the context while the phone sleeps: start over with a new one.
+        this.context = null;
+        this.attaching = null;
+        this.audioAttached = false;
+      }
       const context = (this.context ??= new AudioContext({ latencyHint: "interactive" }));
       if (context.state !== "running") context.resume().catch(() => {});
       // iOS: play through the ring/silent switch, like a game would.
@@ -148,9 +156,23 @@ export class Emulator {
     state: AudioContextState;
     sampleRate: number;
     baseLatency: number;
+    delayMs: number | null;
   } | null {
     const c = this.context;
-    return c ? { state: c.state, sampleRate: c.sampleRate, baseLatency: c.baseLatency } : null;
+    return c
+      ? { state: c.state, sampleRate: c.sampleRate, baseLatency: c.baseLatency, delayMs: this.outputDelayMs(c) }
+      : null;
+  }
+
+  /**
+   * How long after the game makes a sound it's heard: the ring's target plus how far the
+   * audio graph renders ahead of what's reaching the speaker (output buffers, Bluetooth, AirPlay).
+   */
+  private outputDelayMs(c: AudioContext): number | null {
+    const stamp = c.state === "running" ? c.getOutputTimestamp?.() : undefined;
+    if (!stamp?.performanceTime || stamp.contextTime === undefined) return null;
+    const audibleNow = stamp.contextTime + (performance.now() - stamp.performanceTime) / 1000;
+    return (c.currentTime - audibleNow) * 1000 + TARGET_LATENCY_MS;
   }
 
   private async attachAudio(context: AudioContext): Promise<void> {
@@ -165,7 +187,9 @@ export class Emulator {
       });
       node.connect(context.destination);
       this.audioAttached = true;
-      context.addEventListener("statechange", () => void this.syncAudio());
+      context.addEventListener("statechange", () => {
+        if (context === this.context) void this.syncAudio();
+      });
       await this.syncAudio();
     } catch (error) {
       console.error("gamekid: audio output failed, running without sound", error);

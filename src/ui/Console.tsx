@@ -232,12 +232,21 @@ function useTouchControls(
       if (touch.control === "menu" && e.type === "pointerup") latest.current.onMenu();
     };
 
+    // A finger down when the phone sleeps may never get its pointerup.
+    const release = () => {
+      if (document.visibilityState !== "hidden") return;
+      touches.clear();
+      report();
+    };
+    document.addEventListener("visibilitychange", release);
+
     panel.addEventListener("pointerdown", down);
     panel.addEventListener("pointermove", move);
     panel.addEventListener("pointerup", up);
     panel.addEventListener("pointercancel", up);
     panel.addEventListener("lostpointercapture", up);
     return () => {
+      document.removeEventListener("visibilitychange", release);
       panel.removeEventListener("pointerdown", down);
       panel.removeEventListener("pointermove", move);
       panel.removeEventListener("pointerup", up);
