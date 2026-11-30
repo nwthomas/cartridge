@@ -2,11 +2,11 @@ export const Platform = {
   GB: 0,
   GBA: 1,
 } as const;
+
 export type Platform = (typeof Platform)[keyof typeof Platform];
 
 export type System = "gb" | "gbc" | "gba";
 
-// GB ignores L/R.
 export const Button = {
   A: 1 << 0,
   B: 1 << 1,
@@ -19,7 +19,7 @@ export const Button = {
   R: 1 << 8,
   L: 1 << 9,
 } as const;
-export type ButtonName = keyof typeof Button;
+
 export type ButtonMask = number;
 
 export interface RomInfo {
@@ -28,5 +28,4 @@ export interface RomInfo {
   height: number;
 }
 
-/** Both GB (4194304 Hz / 70224) and GBA (16777216 Hz / 280896) run at this rate. */
 export const FRAMES_PER_SECOND = 59.7275;

@@ -1,7 +1,3 @@
-// Registers the service worker (production only: it would cache dev builds) and hands
-// it every same-origin URL loaded so far, including the emulator worker's, so the app
-// works offline after the first visit.
-
 function sameOriginResources(): string[] {
   return performance
     .getEntriesByType("resource")

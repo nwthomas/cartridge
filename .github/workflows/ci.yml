@@ -13,12 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The WASM core and the C glue: macOS, to match local development (Xcode's
-  # clang-format, Homebrew's clang-tidy) and keep the committed core byte-identical.
   native:
     name: Core and C
-    # Temporarily disabled: remove this line to turn CI back on.
-    if: false
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,11 +42,8 @@ jobs:
 
       - run: make lint-c
 
-  # Everything else only needs bun and the committed core.
   app:
     name: App
-    # Temporarily disabled: remove this line to turn CI back on.
-    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

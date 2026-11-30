@@ -1,7 +1,3 @@
-// Sign-in gate: every page and API request needs a live session (sessions table). Pages
-// redirect to /login; API routes get a 401. What a PWA needs to install and start offline
-// stays public: the manifest, icons, service worker, worklet, fonts and Next's static
-// assets. None of them contain ROMs or secrets.
 import { NextResponse, type NextRequest } from "next/server";
 import { findSession } from "./server/accounts";
 import { SESSION_COOKIE } from "./server/session";
@@ -14,8 +10,8 @@ export async function proxy(request: NextRequest) {
   try {
     signedIn = (await findSession(request.cookies.get(SESSION_COOKIE)?.value)) !== null;
   } catch (error) {
-    // No database (or it's down): fail closed. The login page explains what's missing.
     console.error("cartridge: session check failed", error);
+    // No database: fail closed.
     if (api) return NextResponse.json({ error: "Sign-in is unavailable" }, { status: 503, headers: noStore });
   }
   if (signedIn) return NextResponse.next();

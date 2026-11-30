@@ -1,6 +1,3 @@
-// Applies db/migrations/*.sql in name order, once each, each in its own transaction.
-// Applied migrations are recorded in schema_migrations. Usage: `make migrate`
-// (reads DATABASE_URL from .env / the environment).
 import { readdir } from "node:fs/promises";
 import postgres from "postgres";
 

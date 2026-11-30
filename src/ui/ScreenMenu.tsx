@@ -3,51 +3,21 @@
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { visibleRange } from "../menu/navigation";
-
-export interface MenuItem {
-  label: string;
-  /** Right-aligned detail, e.g. size. */
-  detail?: string;
-  /** Small coloured badge before the label, e.g. GBA. */
-  badge?: "GB" | "GBC" | "GBA";
-  /** On this device (playable offline). */
-  local?: boolean;
-  /** A colour chip before the label. */
-  swatch?: string;
-}
-
-export type MenuView =
-  | {
-      kind: "list";
-      title: string;
-      status?: string;
-      /** Shows a spinner after the status. */
-      busy?: boolean;
-      items: MenuItem[];
-      cursor: number;
-      hints: string;
-      empty?: string;
-    }
-  | { kind: "progress"; title: string; detail: string; progress: number | null }
-  | { kind: "message"; title: string; detail: string; tone: "info" | "error"; hints: string }
-  | { kind: "upload"; title: string; detail: string; hints: string }
-  | { kind: "info"; title: string; rows: Array<[string, string]>; hints: string };
+import type { MenuView } from "../menu/views";
+import { colors } from "../styles/tokens.stylex";
+import { Spinner } from "./Spinner";
 
 interface Props {
   view: MenuView;
-  /** Tap on a list row. */
   onTapItem: (index: number) => void;
-  /** Tap on the upload screen's file button (a real click, so it can open the picker). */
   onChooseFile: () => void;
-  /** Tap on the hints bar: same as B. */
   onBack: () => void;
 }
 
-// Row height and list padding, as fractions of the menu's width (matches styles.row/list).
+// Fractions of the menu's width; must match styles.row and styles.list.
 const ROW_HEIGHT = 0.0747;
 const LIST_PADDING = 2 * 0.0107;
 
-/** How many list rows fit the menu body, which is as tall as the black area allows. */
 function useListRows(body: RefObject<HTMLDivElement | null>): number {
   const [rows, setRows] = useState(6);
   useEffect(() => {
@@ -61,15 +31,6 @@ function useListRows(body: RefObject<HTMLDivElement | null>): number {
     return () => observer.disconnect();
   }, [body]);
   return rows;
-}
-
-function Spinner() {
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true" {...stylex.props(styles.spinner)}>
-      <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2" />
-      <path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  );
 }
 
 export function ScreenMenu({ view, onTapItem, onChooseFile, onBack }: Props) {
@@ -187,8 +148,7 @@ const styles = stylex.create({
     display: "grid",
     gridTemplateRows: "auto 1fr auto",
     backgroundColor: "#000",
-    color: "#eef3ff",
-    fontFamily: '"Pretendo", system-ui, -apple-system, sans-serif',
+    color: colors.menuText,
     fontSize: "4.27cqw",
     lineHeight: 1.15,
     userSelect: "none",
@@ -214,18 +174,9 @@ const styles = stylex.create({
     display: "inline-flex",
     alignItems: "center",
     gap: "1.6cqw",
-    color: "#a8a8b0",
+    color: colors.menuMuted,
     fontSize: "3.6cqw",
     whiteSpace: "nowrap",
-  },
-  spinner: {
-    width: "1em",
-    height: "1em",
-    flexShrink: 0,
-    animationName: stylex.keyframes({ to: { transform: "rotate(360deg)" } }),
-    animationDuration: "0.8s",
-    animationIterationCount: "infinite",
-    animationTimingFunction: "linear",
   },
   body: {
     position: "relative",
@@ -244,7 +195,6 @@ const styles = stylex.create({
     gap: "1.6cqw",
     width: "100%",
     height: "7.47cqw",
-    // Same inset as the header, so the ▶ lines up with the title.
     paddingInline: "3cqw",
     borderWidth: 0,
     backgroundColor: "transparent",
@@ -254,7 +204,7 @@ const styles = stylex.create({
     cursor: "pointer",
   },
   rowSelected: {
-    backgroundColor: "#4a4a52",
+    backgroundColor: colors.menuHighlight,
     color: "#fff",
   },
   pointer: {
@@ -269,6 +219,7 @@ const styles = stylex.create({
     fontSize: "3.07cqw",
     fontWeight: 700,
     color: "#fff",
+    textTransform: "uppercase",
   },
   swatch: (color: string) => ({
     flexShrink: 0,
@@ -299,14 +250,14 @@ const styles = stylex.create({
     position: "absolute",
     right: "2cqw",
     fontSize: "2.93cqw",
-    color: "#a8a8b0",
+    color: colors.menuMuted,
   },
   moreTop: { top: "0.27cqw" },
   moreBottom: { bottom: "0.27cqw" },
   empty: {
     margin: 0,
     padding: "4cqw 4cqw",
-    color: "#a8a8b0",
+    color: colors.menuMuted,
   },
   center: {
     display: "grid",
@@ -333,7 +284,7 @@ const styles = stylex.create({
   },
   fill: {
     height: "100%",
-    backgroundColor: "#4a4a52",
+    backgroundColor: colors.menuHighlight,
     transition: "width 120ms linear",
   },
   fillWidth: (percent: number) => ({ width: `${percent}%` }),
@@ -352,7 +303,7 @@ const styles = stylex.create({
     paddingInline: "6cqw",
     borderWidth: 0,
     borderRadius: "1.33cqw",
-    backgroundColor: "#4a4a52",
+    backgroundColor: colors.menuHighlight,
     color: "#fff",
     font: "inherit",
     fontWeight: 700,
@@ -372,7 +323,7 @@ const styles = stylex.create({
     gap: "3cqw",
   },
   infoKey: {
-    color: "#a8a8b0",
+    color: colors.menuMuted,
     whiteSpace: "nowrap",
   },
   infoValue: {
@@ -390,7 +341,7 @@ const styles = stylex.create({
     borderTopStyle: "solid",
     borderTopColor: "#fff",
     backgroundColor: "transparent",
-    color: "#a8a8b0",
+    color: colors.menuMuted,
     font: "inherit",
     fontSize: "3.2cqw",
     textAlign: "left",
@@ -399,7 +350,7 @@ const styles = stylex.create({
 });
 
 const badgeStyles = stylex.create({
-  GB: { backgroundColor: "#6d7480" },
-  GBC: { backgroundColor: "#8a3fb8" },
-  GBA: { backgroundColor: "#3058c9" },
+  gb: { backgroundColor: "#6d7480" },
+  gbc: { backgroundColor: "#8a3fb8" },
+  gba: { backgroundColor: "#3058c9" },
 });

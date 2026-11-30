@@ -1,7 +1,6 @@
 import { AudioRing, Controls, FrameBuffer } from "./shared";
 import { describe, expect, test } from "bun:test";
 
-/** Interleaved stereo frames where L = i and R = -i, starting at `from`. */
 function frames(count: number, from = 0): Float32Array {
   const out = new Float32Array(count * 2);
   for (let i = 0; i < count; i++) {
@@ -36,7 +35,7 @@ describe("AudioRing", () => {
     const r = new Float32Array(6);
     ring.write(frames(6), 6);
     ring.read(l, r);
-    ring.write(frames(6, 100), 6); // positions 6, 7, 0, 1, 2, 3
+    ring.write(frames(6, 100), 6);
     expect(ring.read(l, r)).toBe(6);
     expect([...l]).toEqual([100, 101, 102, 103, 104, 105]);
   });
@@ -71,7 +70,7 @@ describe("AudioRing", () => {
     ring.write(frames(5), 5);
     ring.clear();
     expect(ring.available()).toBe(0);
-    ring.write(frames(2, 40), 2); // written after the clear: kept
+    ring.write(frames(2, 40), 2);
     expect(ring.available()).toBe(2);
     const l = new Float32Array(4);
     expect(ring.read(l, new Float32Array(4))).toBe(2);
@@ -84,14 +83,14 @@ describe("AudioRing", () => {
     ring.write(frames(12), 12);
     const l = new Float32Array(2);
     ring.read(l, new Float32Array(2));
-    expect([...l]).toEqual([8, 9]); // jumped to the newest 4 frames
+    expect([...l]).toEqual([8, 9]);
     expect(ring.available()).toBe(2);
   });
 
   test("keeps working when the 32-bit counters wrap", () => {
     const ring = AudioRing.create(8);
     const header = new Int32Array(ring.sab, 0, 2);
-    header[0] = -3; // 2^32 - 3 frames already read and written
+    header[0] = -3;
     header[1] = -3;
     ring.write(frames(6, 50), 6);
     expect(ring.available()).toBe(6);
@@ -118,8 +117,8 @@ describe("FrameBuffer", () => {
     const fb = FrameBuffer.create();
     const stride = 4;
     const src = new Uint32Array(stride * 2);
-    src.set([0x010203, 0x040506, 0xdead, 0xdead], 0); // row 0 (last 2 are padding)
-    src.set([0x070809, 0x0a0b0c, 0xdead, 0xdead], 4); // row 1
+    src.set([0x010203, 0x040506, 0xdead, 0xdead], 0);
+    src.set([0x070809, 0x0a0b0c, 0xdead, 0xdead], 4);
     fb.publish(src, stride, 2, 2);
 
     const frame = new FrameBuffer(fb.sab).latest(0)!;
@@ -140,7 +139,7 @@ describe("FrameBuffer", () => {
     const first = fb.latest(0)!;
     fb.publish(new Uint32Array([2]), 1, 1, 1);
     const second = fb.latest(first.seq)!;
-    expect(first.pixels[0] & 0xffffff).toBe(1); // still intact in its slot
+    expect(first.pixels[0] & 0xffffff).toBe(1);
     expect(second.pixels[0] & 0xffffff).toBe(2);
     expect(second.pixels.byteOffset).not.toBe(first.pixels.byteOffset);
   });

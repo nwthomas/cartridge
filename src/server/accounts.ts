@@ -1,5 +1,4 @@
-// Email-code sign-in against Postgres (schema: db/migrations). No server-only import:
-// the proxy calls findSession on every page and API request.
+// No server-only import here or in db.ts/session.ts: the proxy uses findSession.
 import { db } from "./db";
 import {
   allowedEmails,
@@ -19,10 +18,6 @@ export interface SessionAccount {
   email: string;
 }
 
-/**
- * Stores a new code for `email` and returns it for sending, or "rate-limited" when this
- * email asked for too many recently. Callers check the allow list first.
- */
 export async function createLoginCode(email: string): Promise<string | "rate-limited"> {
   const sql = db();
   await sql`delete from login_codes where expires_at < now() - interval '1 day'`;
@@ -38,11 +33,6 @@ export async function createLoginCode(email: string): Promise<string | "rate-lim
   return code;
 }
 
-/**
- * Checks a code against the newest unused one for `email`. On success the code is used
- * up, the account is created on first sign-in, and a new session token is returned
- * along with whether this sign-in created the account.
- */
 export async function redeemLoginCode(
   email: string,
   code: string,
@@ -76,7 +66,6 @@ export async function redeemLoginCode(
   });
 }
 
-/** The signed-in account for a session cookie, if the session is live and still allowed. */
 export async function findSession(token: string | undefined): Promise<SessionAccount | null> {
   if (!token) return null;
   const sql = db();

@@ -1,5 +1,3 @@
-// Builds the S3 client from the S3_* environment variables. Shared by the app server and
-// scripts/s3-cors.ts, so it has no server-only import.
 import { S3Client } from "@aws-sdk/client-s3";
 
 export class StorageNotConfiguredError extends Error {
@@ -27,7 +25,6 @@ export function createStorage(env: Record<string, string | undefined> = process.
       endpoint: accountEndpoint(value("S3_ENDPOINT")!, bucket),
       region: value("S3_REGION"),
       credentials: { accessKeyId: value("S3_ACCESS_KEY_ID")!, secretAccessKey: value("S3_SECRET_ACCESS_KEY")! },
-      // Path-style (endpoint/bucket/key) works with every S3-compatible provider.
       forcePathStyle: value("S3_FORCE_PATH_STYLE")?.toLowerCase() !== "false",
       // Presigned URLs can't carry checksums computed in the browser.
       requestChecksumCalculation: "WHEN_REQUIRED",
@@ -36,11 +33,7 @@ export function createStorage(env: Record<string, string | undefined> = process.
   };
 }
 
-/**
- * The endpoint without a trailing /<bucket>. Providers' dashboards (Cloudflare R2's, for
- * one) show the bucket's URL, but the client adds the bucket itself, so pasting that URL
- * would address <bucket>/<bucket>/ and every request would 404.
- */
+/** Strips a trailing /<bucket>: dashboards show the bucket URL, but the client adds the bucket itself. */
 export function accountEndpoint(endpoint: string, bucket: string): string {
   const url = new URL(endpoint);
   const path = url.pathname.replace(/\/+$/, "");

@@ -6,7 +6,15 @@ import { createLoginCode, redeemLoginCode } from "../../server/accounts";
 import { sendLoginCode } from "../../server/email";
 import { seedDefaultLibrary } from "../../server/s3";
 import { AttemptLimiter } from "../../server/rate-limit";
-import { allowedEmails, normalizeCode, normalizeEmail, SESSION_COOKIE, SESSION_MAX_AGE_S } from "../../server/session";
+import {
+  allowedEmails,
+  normalizeCode,
+  normalizeEmail,
+  safeRedirectPath,
+  SESSION_COOKIE,
+  SESSION_MAX_AGE_S,
+} from "../../server/session";
+import { errorMessage } from "../../errors";
 
 export interface LoginState {
   step: "email" | "code";
@@ -14,18 +22,10 @@ export interface LoginState {
   error: string | null;
 }
 
-// Per instance, in memory: they stop rapid abuse, the database limits are the backstop.
-const sends = new AttemptLimiter(10, 10 * 60 * 1000);
-const guesses = new AttemptLimiter(10, 10 * 60 * 1000);
-
-/** Only same-site paths, so the login form can't be used as an open redirect. */
-function safeNext(value: FormDataEntryValue | null): string {
-  const next = typeof value === "string" ? value : "/";
-  return next.startsWith("/") && !next.startsWith("//") ? next : "/";
-}
+const sends = new AttemptLimiter();
+const guesses = new AttemptLimiter();
 
 const minutes = (ms: number) => Math.max(1, Math.ceil(ms / 60_000));
-const message = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong");
 
 export async function login(previous: LoginState, form: FormData): Promise<LoginState> {
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
@@ -44,15 +44,14 @@ export async function login(previous: LoginState, form: FormData): Promise<Login
     try {
       redeemed = await redeemLoginCode(email, code);
     } catch (error) {
-      return { step: "code", email, error: message(error) };
+      return { step: "code", email, error: errorMessage(error) };
     }
     if (!redeemed) {
-      guesses.fail(ip);
+      guesses.record(ip);
       return { step: "code", email, error: "That code didn't work. Check the email and try again." };
     }
-    guesses.succeed(ip);
+    guesses.reset(ip);
     if (redeemed.created) {
-      // A failed copy shouldn't block sign-in: the account just starts empty.
       try {
         await seedDefaultLibrary(redeemed.accountId);
       } catch (error) {
@@ -66,19 +65,17 @@ export async function login(previous: LoginState, form: FormData): Promise<Login
       path: "/",
       maxAge: SESSION_MAX_AGE_S,
     });
-    redirect(safeNext(form.get("next")));
+    redirect(safeRedirectPath(form.get("next")));
   }
 
-  // intent === "send"
   const raw = String(form.get("email") ?? "");
   const email = normalizeEmail(raw);
   if (!email) return { step: "email", email: raw, error: "Enter a valid email address." };
   const wait = sends.retryAfter(ip);
   if (wait > 0) return { step: "email", email, error: `Too many requests. Wait ${minutes(wait)} min.` };
-  sends.fail(ip);
+  sends.record(ip);
 
-  // Only allowed addresses get a code, but the answer is the same either way, so the
-  // page doesn't reveal who can sign in.
+  // Same answer either way, so the page doesn't reveal who can sign in.
   if (allowedEmails().has(email)) {
     try {
       const code = await createLoginCode(email);
@@ -87,7 +84,7 @@ export async function login(previous: LoginState, form: FormData): Promise<Login
       }
       await sendLoginCode(email, code);
     } catch (error) {
-      return { step: "email", email, error: message(error) };
+      return { step: "email", email, error: errorMessage(error) };
     }
   }
   return { step: "code", email, error: null };

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Needs the configured mGBA build from `make core` for its headers and defines.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -13,7 +12,6 @@ if [[ ! -f "$BUILD/build.ninja" ]]; then
   exit 1
 fi
 
-# clang-tidy isn't in Xcode or emsdk: brew install llvm
 CLANG_TIDY="${CLANG_TIDY:-$(command -v /opt/homebrew/opt/llvm/bin/clang-tidy clang-tidy | head -n1)}"
 [[ -n "$CLANG_TIDY" ]] || {
   echo "lint-c: clang-tidy not found: brew install llvm" >&2

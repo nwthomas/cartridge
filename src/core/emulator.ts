@@ -4,12 +4,9 @@ import { AudioRing, Controls, FrameBuffer } from "./shared";
 import type { ButtonMask, RomInfo } from "./types";
 import type { EmulatorWorkerApi } from "./worker";
 
-/** ~170 ms at 48 kHz: room for the target latency plus a few frames of slack. */
 const AUDIO_RING_FRAMES = 8192;
-/** Mirrors the worker's TARGET_LATENCY_S: how much audio it keeps queued. */
 const TARGET_LATENCY_MS = 60;
 
-/** Bundled from src/audio/worklet.ts by `bun run build:worklet`. */
 const WORKLET_URL = "/audio-worklet.js";
 
 export class Emulator {
@@ -32,7 +29,6 @@ export class Emulator {
     });
     this.thread = worker;
     this.worker = Comlink.wrap<EmulatorWorkerApi>(worker);
-    // A worker whose script fails to load never answers Comlink calls; turn that into an error.
     this.workerFailed = new Promise((_, reject) =>
       worker.addEventListener(
         "error",
@@ -59,7 +55,6 @@ export class Emulator {
     }
   }
 
-  /** Stops the worker and audio for good (e.g. when the component that created it unmounts). */
   dispose(): void {
     this.poweredOn = false;
     this.thread.terminate();
@@ -67,23 +62,16 @@ export class Emulator {
     this.context = null;
   }
 
-  get isOn(): boolean {
-    return this.poweredOn;
-  }
-
-  get sampleRate(): number | null {
-    // Only with the worklet consuming: otherwise the ring would fill and stall the game.
+  private get sampleRate(): number | null {
     return this.audioAttached && this.context?.state === "running" ? this.context.sampleRate : null;
   }
 
-  /** Loads a ROM, powered off. The bytes are transferred to the worker. */
   async loadRom(bytes: Uint8Array, save: Uint8Array | null = null): Promise<RomInfo | null> {
     this.poweredOn = false;
     const transfers = save ? [bytes.buffer, save.buffer] : [bytes.buffer];
     return this.worker.loadRom(Comlink.transfer(bytes, transfers), save);
   }
 
-  /** The game's save if it changed since the last call, else null. */
   takeSave(): Promise<Uint8Array | null> {
     return this.worker.takeSave();
   }
@@ -92,22 +80,17 @@ export class Emulator {
     this.controls.buttons = mask;
   }
 
-  /**
-   * Starts (or resumes) audio output. Call it from user gestures (any tap or key): iOS
-   * only lets audio start inside one, and the game itself usually starts later, after
-   * a download. Cheap and safe to call repeatedly.
-   */
   unlockAudio(): void {
     try {
+      // iOS can close the context while the phone sleeps.
       if (this.context?.state === "closed") {
-        // iOS can close the context while the phone sleeps: start over with a new one.
         this.context = null;
         this.attaching = null;
         this.audioAttached = false;
       }
       const context = (this.context ??= new AudioContext({ latencyHint: "interactive" }));
       if (context.state !== "running") context.resume().catch(() => {});
-      // iOS: play through the ring/silent switch, like a game would.
+      // iOS: play through the silent switch, like a game would.
       const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
       if (session && session.type !== "playback") session.type = "playback";
       this.attaching ??= this.attachAudio(context);
@@ -116,7 +99,6 @@ export class Emulator {
     }
   }
 
-  /** Runs the loaded game. With audio unlocked it's paced by the audio clock, otherwise by the wall clock. */
   async powerOn(): Promise<void> {
     this.unlockAudio();
     this.poweredOn = true;
@@ -124,7 +106,6 @@ export class Emulator {
     await this.syncAudio();
   }
 
-  /** Pauses the game. Audio stays unlocked (silent), so powering on later needs no gesture. */
   async powerOff(): Promise<void> {
     this.poweredOn = false;
     await this.worker.setRunning(false);
@@ -133,8 +114,8 @@ export class Emulator {
   async setPageVisible(visible: boolean): Promise<void> {
     if (!this.poweredOn) return;
     if (visible) {
-      // Outside a gesture, resume() can stay pending (iOS): run on the wall clock
-      // meanwhile; the statechange listener moves back to the audio clock.
+      // Outside a gesture resume() can stay pending (iOS): run on the wall clock until
+      // the statechange listener moves back to the audio clock.
       this.context?.resume().catch(() => {});
       await this.syncAudio();
       await this.worker.setRunning(true);
@@ -148,26 +129,15 @@ export class Emulator {
     return this.worker.loadedUrls();
   }
 
-  benchmark(frames = 600): Promise<{ msPerFrame: number; speed: number } | null> {
-    return this.worker.benchmark(frames);
-  }
-
   get audioInfo(): {
     state: AudioContextState;
     sampleRate: number;
-    baseLatency: number;
     delayMs: number | null;
   } | null {
     const c = this.context;
-    return c
-      ? { state: c.state, sampleRate: c.sampleRate, baseLatency: c.baseLatency, delayMs: this.outputDelayMs(c) }
-      : null;
+    return c ? { state: c.state, sampleRate: c.sampleRate, delayMs: this.outputDelayMs(c) } : null;
   }
 
-  /**
-   * How long after the game makes a sound it's heard: the ring's target plus how far the
-   * audio graph renders ahead of what's reaching the speaker (output buffers, Bluetooth, AirPlay).
-   */
   private outputDelayMs(c: AudioContext): number | null {
     const stamp = c.state === "running" ? c.getOutputTimestamp?.() : undefined;
     if (!stamp?.performanceTime || stamp.contextTime === undefined) return null;

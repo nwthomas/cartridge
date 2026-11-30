@@ -2,7 +2,8 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { useActionState, useRef } from "react";
-import { fonts } from "../../styles/tokens.stylex";
+import { colors } from "../../styles/tokens.stylex";
+import { Spinner } from "../../ui/Spinner";
 import { login, type LoginState } from "./actions";
 import { CodeInput } from "./code-input";
 
@@ -40,7 +41,7 @@ export function LoginForm({ next, setupProblem }: Props) {
           {codeStep ? (
             <>
               <input type="hidden" name="email" value={state.email} />
-              {/* Auto-submit goes through this, so Enter and requestSubmit both send intent=verify. */}
+              {/* Auto-submit goes through this, so it sends intent=verify. */}
               <button type="submit" name="intent" value="verify" hidden ref={verify} />
               <CodeInput
                 resetKey={state}
@@ -50,24 +51,7 @@ export function LoginForm({ next, setupProblem }: Props) {
               {pending && (
                 <p {...stylex.props(styles.footnote, styles.checking)}>
                   Checking
-                  <svg viewBox="0 0 16 16" aria-hidden="true" {...stylex.props(styles.spinner)}>
-                    <circle
-                      cx="8"
-                      cy="8"
-                      r="6"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeOpacity="0.25"
-                      strokeWidth="2"
-                    />
-                    <path
-                      d="M8 2a6 6 0 0 1 6 6"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                    />
-                  </svg>
+                  <Spinner />
                 </p>
               )}
             </>
@@ -137,8 +121,7 @@ const styles = stylex.create({
     display: "flex",
     flexDirection: "column",
     backgroundColor: "#000",
-    color: "#ededed",
-    fontFamily: fonts.body,
+    color: colors.text,
   },
   brand: {
     display: "flex",
@@ -173,7 +156,7 @@ const styles = stylex.create({
     margin: 0,
     marginTop: "-8px",
     textAlign: "center",
-    color: "#a1a1a1",
+    color: colors.textMuted,
     fontSize: "14px",
     lineHeight: 1.5,
     overflowWrap: "anywhere",
@@ -192,11 +175,11 @@ const styles = stylex.create({
     paddingInline: "14px",
     borderWidth: 1,
     borderStyle: "solid",
-    borderColor: { default: "#2e2e2e", ":focus": "#5a5a5a" },
+    borderColor: { default: colors.fieldBorder, ":focus": "#5a5a5a" },
     borderRadius: "8px",
     outline: "none",
-    backgroundColor: "#101010",
-    color: "#ededed",
+    backgroundColor: colors.fieldBackground,
+    color: colors.text,
     fontFamily: "inherit",
     fontSize: "15px",
     "::placeholder": { color: "#5c5c5c" },
@@ -205,7 +188,7 @@ const styles = stylex.create({
     height: "44px",
     borderWidth: 0,
     borderRadius: "8px",
-    backgroundColor: { default: "#ededed", ":hover": "#ffffff", ":disabled": "#6b6b6b" },
+    backgroundColor: { default: colors.text, ":hover": "#ffffff", ":disabled": "#6b6b6b" },
     color: "#0a0a0a",
     fontFamily: "inherit",
     fontSize: "15px",
@@ -222,14 +205,14 @@ const styles = stylex.create({
   footnote: {
     margin: 0,
     textAlign: "center",
-    color: "#a1a1a1",
+    color: colors.textMuted,
     fontSize: "14px",
   },
   link: {
     padding: 0,
     borderWidth: 0,
     backgroundColor: "transparent",
-    color: { default: "#ededed", ":hover": "#ffffff" },
+    color: { default: colors.text, ":hover": "#ffffff" },
     fontFamily: "inherit",
     fontSize: "inherit",
     cursor: "pointer",
@@ -237,21 +220,11 @@ const styles = stylex.create({
     alignItems: "baseline",
     gap: "6px",
   },
-  // Cap height, sat on the baseline, so it lines up with the letters rather than the line box.
   checking: {
     display: "flex",
     justifyContent: "center",
     alignItems: "center",
     gap: "8px",
-  },
-  spinner: {
-    width: "1em",
-    height: "1em",
-    flexShrink: 0,
-    animationName: stylex.keyframes({ to: { transform: "rotate(360deg)" } }),
-    animationDuration: "0.8s",
-    animationIterationCount: "infinite",
-    animationTimingFunction: "linear",
   },
   chevron: {
     flexShrink: 0,

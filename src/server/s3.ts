@@ -1,7 +1,3 @@
-// ROM and save storage in an S3-compatible bucket. The server never handles the bytes: it
-// lists the bucket and hands the browser short-lived presigned URLs (serverless functions
-// cap request bodies at a few MB; GBA ROMs are up to 32 MB). The bucket needs CORS for the
-// app's origins: `make s3-cors`.
 import "server-only";
 import {
   CopyObjectCommand,
@@ -14,7 +10,7 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { RemoteRom } from "../library/catalog";
 import { accountPrefix, DEFAULT_LIBRARY_PREFIX, keyForName, nameForKey, romPrefix } from "../library/names";
-import { saveKeyForName } from "../library/saves";
+import { saveKeyForName, type RemoteSave } from "../library/saves";
 import { createStorage, type Storage } from "./s3-client";
 
 const URL_TTL_S = 15 * 60;
@@ -22,7 +18,6 @@ const URL_TTL_S = 15 * 60;
 let storage: Storage | null = null;
 const getStorage = () => (storage ??= createStorage());
 
-/** An account's ROMs. Every function here is scoped to one account's folder. */
 export async function listRoms(accountId: string): Promise<RemoteRom[]> {
   const { client, bucket } = getStorage();
   const roms: RemoteRom[] = [];
@@ -40,10 +35,7 @@ export async function listRoms(accountId: string): Promise<RemoteRom[]> {
   return roms.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
 
-/**
- * A PUT URL for exactly `size` bytes: the length is part of the signature, so storage
- * rejects an upload of any other size (the client-side limit can't be bypassed).
- */
+/** The length is signed, so storage rejects an upload of any other size. */
 function presignPut(key: string, size: number): Promise<string> {
   const { client, bucket } = getStorage();
   return getSignedUrl(
@@ -64,19 +56,11 @@ export const presignRomDownload = (accountId: string, name: string) => presignGe
 export const presignSaveUpload = (accountId: string, romName: string, size: number) =>
   presignPut(saveKeyForName(accountId, romName), size);
 
-/** Permanently removes a ROM. Its save stays, so re-uploading the game keeps progress. */
 export async function deleteRom(accountId: string, name: string): Promise<void> {
   const { client, bucket } = getStorage();
   await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: keyForName(accountId, name) }));
 }
 
-export interface RemoteSave {
-  etag: string | null;
-  lastModified: number;
-  url: string;
-}
-
-/** The bucket's copy of a game's save, with a download URL, or null if there's none. */
 export async function findSave(accountId: string, romName: string): Promise<RemoteSave | null> {
   const { client, bucket } = getStorage();
   const Key = saveKeyForName(accountId, romName);
@@ -89,11 +73,6 @@ export async function findSave(accountId: string, romName: string): Promise<Remo
   }
 }
 
-/**
- * Copies the default library into a new account's folder. The copies are the account's
- * own, so deleting or replacing them never touches the default. Server-side copies: the
- * bytes never pass through this server.
- */
 export async function seedDefaultLibrary(accountId: string): Promise<number> {
   const { client, bucket } = getStorage();
   const target = accountPrefix(accountId);

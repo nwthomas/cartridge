@@ -2,10 +2,6 @@ import "server-only";
 import { Resend } from "resend";
 import { CODE_TTL_MINUTES } from "./session";
 
-/**
- * Emails a sign-in code through Resend (RESEND_API_KEY, RESEND_EMAIL_FROM). In local
- * development without a key, the code is printed to the server log instead.
- */
 export async function sendLoginCode(email: string, code: string): Promise<void> {
   const key = process.env.RESEND_API_KEY?.trim();
   const from = process.env.RESEND_EMAIL_FROM?.trim();

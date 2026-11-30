@@ -4,20 +4,16 @@ import * as stylex from "@stylexjs/stylex";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import type { FrameBuffer } from "../core/shared";
 import { Button, type System } from "../core/types";
-import { SHELL_COLORS, type ShellColorId } from "./colors";
+import { SHELL_COLORS, type ShellColorId } from "../menu/colors";
 import { dpadMask, faceMask } from "../input/touch";
 
 interface Props {
   frames: FrameBuffer | null;
-  /** System of the loaded game (sets the screen's shape), or null for the menu's 3:2. */
   system: System | null;
-  /** Show game frames (false: the screen shows `menu`). */
   showGame: boolean;
-  /** Buttons currently held (keyboard + touch), for the pressed look. */
   held: number;
   color: ShellColorId;
   onTouchMask: (mask: number) => void;
-  /** Tap on the MENU button. */
   onMenu: () => void;
   menu: ReactNode;
 }
@@ -31,14 +27,8 @@ const CONTROL_BITS: Partial<Record<Control, number>> = {
   start: Button.Start,
 };
 
-/** Width:height of the screen: GBA 240×160, GB/GBC 160×144. */
 const ASPECT: Record<System, string> = { gba: "3 / 2", gbc: "10 / 9", gb: "10 / 9" };
 
-/**
- * A flat, phone-shaped handheld: the game screen full-width on top, a shell-coloured
- * control panel below (after the Game Boy Color's look, with L/R on the panel's top
- * corners).
- */
 export function Console({ frames, system, showGame, held, color, onTouchMask, onMenu, menu }: Props) {
   const palette = SHELL_COLORS[color];
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -64,7 +54,6 @@ export function Console({ frames, system, showGame, held, color, onTouchMask, on
               {...stylex.props(styles.canvas, !showGame && styles.hidden)}
             />
           </div>
-          {/* The menu covers the whole black area, not just the game screen. */}
           {!showGame && <div {...stylex.props(styles.menu)}>{menu}</div>}
         </div>
 
@@ -119,8 +108,6 @@ function SmallButton({ control, label, pressed }: { control: Control; label: str
   );
 }
 
-/** Copies each new frame from shared memory onto the canvas, once per display refresh. */
-/** Draws only while the game is on screen; the menu covers it otherwise. */
 function useFrameRenderer(canvasRef: RefObject<HTMLCanvasElement | null>, frames: FrameBuffer | null, active: boolean) {
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -149,11 +136,6 @@ function useFrameRenderer(canvasRef: RefObject<HTMLCanvasElement | null>, frames
   }, [canvasRef, frames, active]);
 }
 
-/**
- * One handler for the whole panel: each finger is assigned to the nearest control under
- * it (with generous slop) and tracked, so the D-pad and A/B follow a sliding thumb and
- * several fingers work at once. Reports the OR of all touches.
- */
 function useTouchControls(
   panelRef: RefObject<HTMLDivElement | null>,
   onTouchMask: (mask: number) => void,
@@ -169,26 +151,31 @@ function useTouchControls(
     const touches = new Map<number, { control: Control; mask: number }>();
     let reported = 0;
 
-    const center = (control: Control) => {
-      const r = panel.querySelector(`[data-control="${control}"]`)!.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: Math.max(r.width, r.height) / 2 };
+    const rect = (control: Control) => panel.querySelector(`[data-control="${control}"]`)!.getBoundingClientRect();
+    const center = (r: DOMRect) => ({
+      x: r.left + r.width / 2,
+      y: r.top + r.height / 2,
+      r: Math.max(r.width, r.height) / 2,
+    });
+    const measure = () => {
+      const panelRect = panel.getBoundingClientRect();
+      const dpad = rect("dpad");
+      const a = rect("a");
+      const b = rect("b");
+      return {
+        // Thumbs reaching for the thin shoulder strips land low: L/R own the band down to
+        // halfway between the strips and the D-pad/A/B.
+        shoulderLine: (rect("l").bottom + Math.min(dpad.top, a.top, b.top)) / 2,
+        midX: panelRect.left + panelRect.width / 2,
+        dpad: center(dpad),
+        a: center(a),
+        b: center(b),
+      };
     };
-    // Measured when a touch starts, not on every move (layout can't change mid-touch).
-    let geometry = { dpad: center("dpad"), a: center("a"), b: center("b") };
+    let geometry = measure();
 
     const controlAt = (x: number, y: number): Control | null => {
-      // The shoulders are thin strips and thumbs reaching up for them land low, so they own
-      // the panel's top band down to halfway between the strips and the D-pad/A/B: L on
-      // the left half, R on the right. (Otherwise the D-pad's slop takes such a touch.)
-      const panelRect = panel.getBoundingClientRect();
-      const shoulderBottom = panel.querySelector('[data-control="l"]')!.getBoundingClientRect().bottom;
-      const controlsTop = Math.min(
-        ...(["dpad", "a", "b"] as const).map(
-          (c) => panel.querySelector(`[data-control="${c}"]`)!.getBoundingClientRect().top,
-        ),
-      );
-      if (y < (shoulderBottom + controlsTop) / 2) return x < panelRect.left + panelRect.width / 2 ? "l" : "r";
-
+      if (y < geometry.shoulderLine) return x < geometry.midX ? "l" : "r";
       let best: { control: Control; distance: number } | null = null;
       for (const el of panel.querySelectorAll<HTMLElement>("[data-control]")) {
         const r = el.getBoundingClientRect();
@@ -218,14 +205,14 @@ function useTouchControls(
 
     const down = (e: PointerEvent) => {
       if (e.button > 0) return;
+      geometry = measure();
       const control = controlAt(e.clientX, e.clientY);
       if (!control) return;
       e.preventDefault();
-      geometry = { dpad: center("dpad"), a: center("a"), b: center("b") };
       try {
         panel.setPointerCapture(e.pointerId);
       } catch {
-        // Synthetic pointers can't be captured; moves over the panel still track.
+        // Synthetic pointers can't be captured.
       }
       touches.set(e.pointerId, { control, mask: maskFor(control, e.clientX, e.clientY) });
       report();
@@ -268,8 +255,6 @@ function useTouchControls(
   }, [panelRef]);
 }
 
-// The palette arrives as CSS custom properties, so every control can follow the shell colour.
-
 const styles = stylex.create({
   root: {
     position: "fixed",
@@ -280,10 +265,10 @@ const styles = stylex.create({
     touchAction: "none",
   },
   palette: (shell: string, control: string, pressed: string, ink: string) => ({
-    "--gk-shell": shell,
-    "--gk-control": control,
-    "--gk-pressed": pressed,
-    "--gk-ink": ink,
+    "--shell": shell,
+    "--control": control,
+    "--pressed": pressed,
+    "--ink": ink,
   }),
   device: {
     display: "flex",
@@ -291,7 +276,7 @@ const styles = stylex.create({
     width: "100%",
     maxWidth: "480px",
     height: "100%",
-    backgroundColor: "var(--gk-shell)",
+    backgroundColor: "var(--shell)",
     transition: "background-color 200ms",
   },
   top: {
@@ -324,7 +309,6 @@ const styles = stylex.create({
     top: "env(safe-area-inset-top)",
     containerType: "size",
   },
-  // Under half the screen height, so every control is within thumb reach.
   panel: {
     position: "relative",
     flexShrink: 0,
@@ -344,9 +328,8 @@ const styles = stylex.create({
     height: "7cqw",
     display: "grid",
     placeItems: "center",
-    backgroundColor: "var(--gk-control)",
-    color: "var(--gk-shell)",
-    fontFamily: '"Pretendo", system-ui, -apple-system, sans-serif',
+    backgroundColor: "var(--control)",
+    color: "var(--shell)",
     fontWeight: 800,
     fontSize: "3.4cqw",
   },
@@ -374,7 +357,7 @@ const styles = stylex.create({
   },
   arm: {
     position: "absolute",
-    backgroundColor: "var(--gk-control)",
+    backgroundColor: "var(--control)",
     borderRadius: "2.4cqw",
   },
   armV: { left: "33.5%", width: "33%", top: 0, height: "100%" },
@@ -387,7 +370,7 @@ const styles = stylex.create({
     backgroundColor: "transparent",
   },
   armPressed: {
-    backgroundColor: "var(--gk-pressed)",
+    backgroundColor: "var(--pressed)",
   },
   armUp: { left: "33.5%", top: 0 },
   armDown: { left: "33.5%", bottom: 0 },
@@ -401,7 +384,7 @@ const styles = stylex.create({
     height: "13%",
     transform: "translate(-50%, -50%)",
     borderRadius: "50%",
-    backgroundColor: "var(--gk-pressed)",
+    backgroundColor: "var(--pressed)",
   },
   face: {
     position: "relative",
@@ -416,9 +399,8 @@ const styles = stylex.create({
     display: "grid",
     placeItems: "center",
     borderRadius: "50%",
-    backgroundColor: "var(--gk-control)",
-    color: "var(--gk-shell)",
-    fontFamily: '"Pretendo", system-ui, -apple-system, sans-serif',
+    backgroundColor: "var(--control)",
+    color: "var(--shell)",
     fontWeight: 800,
     fontSize: "4.6cqw",
     transition: "background-color 60ms",
@@ -426,7 +408,7 @@ const styles = stylex.create({
   a: { right: 0, top: "6%" },
   b: { left: 0, bottom: "6%" },
   pressed: {
-    backgroundColor: "var(--gk-pressed)",
+    backgroundColor: "var(--pressed)",
   },
   bottom: {
     display: "flex",
@@ -442,8 +424,7 @@ const styles = stylex.create({
   spacer: {
     width: "9cqw",
   },
-  // Flex, not grid: a label wider than the column (SELECT) would widen a grid track to
-  // the right and push the dot off-centre; a flex item overflows evenly on both sides.
+  // Flex, not grid: a grid track would widen to the right for SELECT and push the dot off-centre.
   small: {
     display: "flex",
     flexDirection: "column",
@@ -455,15 +436,13 @@ const styles = stylex.create({
     width: "5cqw",
     height: "5cqw",
     borderRadius: "50%",
-    backgroundColor: "var(--gk-control)",
+    backgroundColor: "var(--control)",
   },
   smallLabel: {
-    color: "var(--gk-ink)",
-    fontFamily: '"Pretendo", system-ui, -apple-system, sans-serif',
+    color: "var(--ink)",
     fontWeight: 700,
     fontSize: "2.4cqw",
     letterSpacing: "0.08em",
-    // Letter spacing trails the last letter too; cancel it so the word centres.
     marginInlineEnd: "-0.08em",
     pointerEvents: "none",
   },

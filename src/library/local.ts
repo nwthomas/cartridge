@@ -1,6 +1,3 @@
-// ROMs downloaded to this device, in IndexedDB, so games play offline (installed PWA).
-// Metadata and bytes live in separate stores so listing never loads 32 MB ROMs.
-// (IndexedDB rather than OPFS: OPFS writes from the main thread need Safari 17+.)
 import type { LocalRom } from "./catalog";
 import type { LocalSaveInfo } from "./saves";
 
@@ -13,11 +10,6 @@ const SAVES = "saves";
 let dbPromise: Promise<IDBDatabase> | null = null;
 let accountPromise: Promise<string | null> | null = null;
 
-/**
- * Which account's device storage to use: each account gets its own database, so people
- * sharing a device never see each other's downloads or saves. Asks the server who's signed
- * in, and remembers it so the installed app still finds the right data offline.
- */
 function currentAccount(): Promise<string | null> {
   accountPromise ??= (async () => {
     try {
@@ -29,14 +21,13 @@ function currentAccount(): Promise<string | null> {
       }
       if (response.status === 401) localStorage.removeItem(ACCOUNT_KEY);
     } catch {
-      // Offline: fall back to the account last signed in on this device.
+      // Offline: use the account last signed in on this device.
     }
     return localStorage.getItem(ACCOUNT_KEY);
   })();
   return accountPromise;
 }
 
-/** Forgets the signed-in account on this device (logout). Its downloads stay for next time. */
 export function forgetAccount(): void {
   localStorage.removeItem(ACCOUNT_KEY);
   accountPromise = null;
@@ -45,28 +36,27 @@ export function forgetAccount(): void {
 }
 
 function openDb(): Promise<IDBDatabase> {
-  dbPromise ??= new Promise((resolve, reject) => {
-    void currentAccount().then((accountId) => {
-      if (!accountId) return reject(new Error("Not signed in on this device. Connect and sign in first."));
-      openAccountDb(`cartridge:${accountId}`, resolve, reject);
-    });
+  dbPromise ??= currentAccount().then((accountId) => {
+    if (!accountId) throw new Error("Not signed in on this device. Connect and sign in first.");
+    return openAccountDb(`cartridge:${accountId}`);
   });
-  // A failed open (e.g. not signed in yet) shouldn't stick: try again next time.
   dbPromise.catch(() => (dbPromise = null));
   return dbPromise;
 }
 
-function openAccountDb(name: string, resolve: (db: IDBDatabase) => void, reject: (error: unknown) => void): void {
-  const request = indexedDB.open(name, DB_VERSION);
-  request.onupgradeneeded = () => {
-    const db = request.result;
-    if (!db.objectStoreNames.contains(META)) db.createObjectStore(META, { keyPath: "name" });
-    if (!db.objectStoreNames.contains(DATA)) db.createObjectStore(DATA);
-    if (!db.objectStoreNames.contains(SAVES)) db.createObjectStore(SAVES, { keyPath: "name" });
-  };
-  request.onsuccess = () => resolve(request.result);
-  request.onerror = () => reject(request.error);
-  request.onblocked = () => reject(new Error("The ROM database is open in an older tab; close it and retry."));
+function openAccountDb(name: string): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(name, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(META)) db.createObjectStore(META, { keyPath: "name" });
+      if (!db.objectStoreNames.contains(DATA)) db.createObjectStore(DATA);
+      if (!db.objectStoreNames.contains(SAVES)) db.createObjectStore(SAVES, { keyPath: "name" });
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error("The ROM database is open in an older tab; close it and retry."));
+  });
 }
 
 function done(tx: IDBTransaction): Promise<void> {
@@ -99,7 +89,8 @@ export async function saveLocalRom(name: string, bytes: Uint8Array): Promise<voi
   const db = await openDb();
   const tx = db.transaction([META, DATA], "readwrite");
   const previous = await result(tx.objectStore(META).get(name) as IDBRequest<LocalRom | undefined>);
-  const copy = bytes.slice().buffer; // own the bytes: callers may transfer theirs to the worker
+  // Own the bytes: callers may transfer theirs to the worker.
+  const copy = bytes.slice().buffer;
   tx.objectStore(DATA).put(copy, name);
   const meta: LocalRom = {
     name,
@@ -127,9 +118,6 @@ export async function deleteLocalRom(name: string): Promise<void> {
   await done(tx);
 }
 
-// --- Saves -----------------------------------------------------------------------
-// One cartridge save per ROM. `dirty` marks progress not yet uploaded to the bucket.
-
 export interface LocalSave extends LocalSaveInfo {
   name: string;
   bytes: ArrayBuffer;
@@ -142,7 +130,6 @@ export async function readLocalSave(name: string): Promise<LocalSave | null> {
   );
 }
 
-/** Stores a save written by the game on this device (not yet uploaded). */
 export async function writeLocalSave(name: string, bytes: Uint8Array): Promise<void> {
   const db = await openDb();
   const tx = db.transaction(SAVES, "readwrite");
@@ -158,7 +145,6 @@ export async function writeLocalSave(name: string, bytes: Uint8Array): Promise<v
   await done(tx);
 }
 
-/** Stores a save downloaded from the bucket: in sync by definition. */
 export async function storeSyncedSave(name: string, bytes: Uint8Array, etag: string | null): Promise<void> {
   const db = await openDb();
   const tx = db.transaction(SAVES, "readwrite");
@@ -167,7 +153,6 @@ export async function storeSyncedSave(name: string, bytes: Uint8Array, etag: str
   await done(tx);
 }
 
-/** Marks the uploaded version synced, unless the game wrote a newer one meanwhile. */
 export async function markSaveSynced(name: string, uploadedVersion: number, etag: string | null): Promise<void> {
   const db = await openDb();
   const tx = db.transaction(SAVES, "readwrite");
@@ -177,7 +162,6 @@ export async function markSaveSynced(name: string, uploadedVersion: number, etag
   await done(tx);
 }
 
-/** Asks the browser not to evict downloaded ROMs under storage pressure. */
 export async function requestPersistentStorage(): Promise<boolean> {
   try {
     return (await navigator.storage?.persisted?.()) || ((await navigator.storage?.persist?.()) ?? false);
@@ -186,7 +170,6 @@ export async function requestPersistentStorage(): Promise<boolean> {
   }
 }
 
-/** How much this site stores and may store, as the browser reports it (null if it won't say). */
 export async function estimateStorage(): Promise<{ usage: number; quota: number } | null> {
   try {
     const estimate = await navigator.storage?.estimate?.();

@@ -1,15 +1,14 @@
 "use client";
 
 import * as stylex from "@stylexjs/stylex";
+import { colors } from "../../styles/tokens.stylex";
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 
 const LENGTH = 6;
 const empty = () => Array<string>(LENGTH).fill("");
 
 interface Props {
-  /** Submits the form; called once all six digits are in. */
   onComplete: (form: HTMLFormElement) => void;
-  /** Clears the boxes and refocuses the first whenever this changes (e.g. a wrong code). */
   resetKey: unknown;
   busy: boolean;
 }
@@ -27,7 +26,6 @@ export function CodeInput({ onComplete, resetKey, busy }: Props) {
 
   const focus = (index: number) => boxes.current[Math.max(0, Math.min(LENGTH - 1, index))]?.focus();
 
-  /** Writes `text`'s digits from box `start` on; typing, pasting and autofill all land here. */
   const fill = (start: number, text: string) => {
     const incoming = text.replace(/\D/g, "").slice(0, LENGTH - start);
     if (!incoming) return;
@@ -37,7 +35,6 @@ export function CodeInput({ onComplete, resetKey, busy }: Props) {
     focus(start + incoming.length);
     if (next.every(Boolean)) {
       const form = boxes.current[0]?.form;
-      // After React commits, so the hidden field carries the full code.
       if (form) requestAnimationFrame(() => onComplete(form));
     }
   };
@@ -87,7 +84,6 @@ export function CodeInput({ onComplete, resetKey, busy }: Props) {
               next[index] = "";
               setDigits(next);
             } else {
-              // A box may briefly hold its old digit plus the new one, or a whole autofilled code.
               fill(index, digit && value.length === 2 ? value.replace(digit, "") || value : value);
             }
           }}
@@ -114,11 +110,11 @@ const styles = stylex.create({
     padding: 0,
     borderWidth: 1,
     borderStyle: "solid",
-    borderColor: { default: "#2e2e2e", ":focus": "#8a8a8a" },
+    borderColor: { default: colors.fieldBorder, ":focus": "#8a8a8a" },
     borderRadius: "8px",
     outline: "none",
-    backgroundColor: "#101010",
-    color: "#ededed",
+    backgroundColor: colors.fieldBackground,
+    color: colors.text,
     fontFamily: "inherit",
     fontSize: "22px",
     textAlign: "center",

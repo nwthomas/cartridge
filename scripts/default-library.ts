@@ -1,14 +1,3 @@
-// Manages the default library: the ROMs (and optional saves) copied into every new
-// account on its first sign-in. Accounts get their own copies, so changing it here only
-// affects accounts created afterwards.
-//
-//   bun scripts/default-library.ts            list what's in it
-//   bun scripts/default-library.ts ./starter  make it match ./starter
-//   make default-library DIR=./starter
-//
-// The folder holds ROM files (.gb, .gbc, .gba) and, optionally, a starting save for any
-// of them named after the ROM plus .sav (Game.gba.sav). Anything in the default library
-// that isn't in the folder is removed. Reads the S3_* variables from .env.
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { DeleteObjectCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
@@ -50,7 +39,6 @@ if (!dir) {
   process.exit(0);
 }
 
-// Work out every upload before touching the bucket, so a bad file changes nothing.
 const uploads = new Map<string, { path: string; size: number }>();
 const files = await readdir(dir, { withFileTypes: true }).catch(() => fail(`can't read ${dir}`));
 const romNames = new Set<string>();

@@ -23,7 +23,6 @@ else
   CMAKE_TYPE=Release
 fi
 
-# No threads: the whole core runs inside our own worker.
 emcmake cmake -S "$MGBA" -B "$BUILD" -G Ninja \
   -DCMAKE_BUILD_TYPE="$CMAKE_TYPE" \
   -DBUILD_STATIC=ON -DBUILD_SHARED=OFF \
@@ -81,5 +80,4 @@ emcc "${OPT[@]}" \
 
 ls -lh "$OUT"
 
-# Editor support: compile_commands.json for native/ (gitignored, machine-specific).
 "$ROOT/scripts/compile-db.sh"

@@ -1,9 +1,6 @@
-/* The @stylex directive is replaced with the CSS for every stylex.create() call
-   (postcss.config.js). Everything else here is a minimal reset. */
+/* Replaced with the CSS for every stylex.create() call (postcss.config.js). */
 @stylex;
 
-/* Pretendo by Cheeks (free for personal use), from fontmeme.com. Until the file is in
-   public/fonts/, text falls back to the system font. */
 @font-face {
   font-family: "Pretendo";
   src: url("/fonts/Pretendo.ttf") format("truetype");

@@ -1,14 +1,3 @@
-// Cartridge service worker: makes the installed app start and play offline.
-//
-// - Pages: network first, falling back to the cached copy offline.
-// - /_next/static/*, icons: cache first (Next fingerprints these, so they never change).
-// - Unversioned files (worklet, manifest, favicon): network first, cached fallback.
-// - API routes and other origins (presigned S3 URLs) are never cached; downloaded ROMs
-//   live in IndexedDB instead.
-//
-// Every response served from here gets COOP/COEP added: without them a cached page
-// isn't cross-origin isolated, and SharedArrayBuffer (the emulator) stops working.
-
 const CACHE = "cartridge-v1";
 const SHELL = [
   "/",
@@ -33,8 +22,6 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// The page sends the URLs it (and the emulator worker) loaded before this worker took
-// control, so the first visit is enough to work offline.
 self.addEventListener("message", (event) => {
   if (event.data?.type !== "cache-urls" || !Array.isArray(event.data.urls)) return;
   const urls = event.data.urls.filter(cacheable);
@@ -47,8 +34,6 @@ self.addEventListener("message", (event) => {
   );
 });
 
-// Next.js fingerprints build files, so every deploy adds new ones. Keep only those the
-// running version loaded; anything else under /_next/static/ is from an older deploy.
 async function pruneOldBuilds(cache, urls) {
   const current = new Set(urls.map((url) => new URL(url, self.location.origin).pathname));
   for (const request of await cache.keys()) {
@@ -86,14 +71,11 @@ function cacheable(href) {
   );
 }
 
-/** Fetches and caches a URL, skipping errors and redirects (e.g. to /login). */
 async function store(cache, url) {
   try {
     const response = await fetch(url, { cache: "no-cache" });
     if (response.ok && !response.redirected) await cache.put(url, response);
-  } catch {
-    // Offline or blocked: try again on a later visit.
-  }
+  } catch {}
 }
 
 async function cacheFirst(request) {
@@ -117,6 +99,7 @@ async function networkFirst(request, fallbackUrl) {
   }
 }
 
+// Cached responses need COOP/COEP too, or SharedArrayBuffer (the emulator) stops working.
 function isolated(response) {
   if (response.type === "opaque" || response.type === "opaqueredirect" || response.status === 0) return response;
   const headers = new Headers(response.headers);

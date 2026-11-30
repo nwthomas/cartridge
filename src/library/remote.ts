@@ -1,9 +1,7 @@
-// Talks to the app's API for the ROM bucket. ROM bytes go straight between the browser
-// and storage through presigned URLs; the API only lists and signs.
 import type { RemoteRom } from "./catalog";
+import type { RemoteSave } from "./saves";
 
 export class RemoteError extends Error {
-  /** HTTP status, or 0 for network failures (offline, unreachable, CORS). */
   readonly status: number;
 
   constructor(message: string, status: number) {
@@ -17,7 +15,6 @@ export type Progress = (fraction: number) => void;
 
 const RETRIES = 2;
 
-/** Retries network-level failures (status 0: dropped connection, flaky Wi-Fi), never HTTP errors. */
 async function withRetry<T>(attempt: () => Promise<T>): Promise<T> {
   for (let i = 0; ; i++) {
     try {
@@ -46,12 +43,10 @@ export async function fetchRemoteRoms(): Promise<RemoteRom[]> {
   return (await api<{ roms: RemoteRom[] }>("/api/roms")).roms;
 }
 
-/** Permanently deletes a ROM from the bucket. */
 export async function deleteRemoteRom(name: string): Promise<void> {
   await api<{ deleted: string }>(`/api/roms?name=${encodeURIComponent(name)}`, { method: "DELETE" });
 }
 
-/** Uploads a ROM file to the bucket. Returns the name it was stored under. */
 export async function uploadRom(file: File, onProgress?: Progress): Promise<string> {
   const { name, uploadUrl } = await api<{ name: string; uploadUrl: string }>("/api/roms", {
     method: "POST",
@@ -80,7 +75,6 @@ function put(url: string, file: File, onProgress?: Progress): Promise<void> {
   });
 }
 
-/** Downloads a ROM from the bucket. */
 export async function downloadRom(name: string, onProgress?: Progress): Promise<Uint8Array> {
   const { url } = await api<{ url: string }>(`/api/roms/url?name=${encodeURIComponent(name)}`);
   const bytes = await withRetry(() => fetchBytes(url, onProgress));
@@ -125,24 +119,14 @@ async function fetchBytes(url: string, onProgress?: Progress): Promise<Uint8Arra
   return bytes;
 }
 
-// --- Saves -----------------------------------------------------------------------
-
-export interface RemoteSaveLink {
-  etag: string | null;
-  lastModified: number;
-  url: string;
+export async function fetchRemoteSave(name: string): Promise<RemoteSave | null> {
+  return (await api<{ save: RemoteSave | null }>(`/api/saves?name=${encodeURIComponent(name)}`)).save;
 }
 
-/** The bucket's save for a ROM, or null if there isn't one. */
-export async function fetchRemoteSave(name: string): Promise<RemoteSaveLink | null> {
-  return (await api<{ save: RemoteSaveLink | null }>(`/api/saves?name=${encodeURIComponent(name)}`)).save;
-}
-
-export async function downloadSave(link: RemoteSaveLink): Promise<Uint8Array> {
+export async function downloadSave(link: RemoteSave): Promise<Uint8Array> {
   return withRetry(() => fetchBytes(link.url));
 }
 
-/** Uploads a save. Returns its new ETag when the storage exposes it (CORS), else null. */
 export async function uploadSave(name: string, bytes: Uint8Array): Promise<string | null> {
   const { uploadUrl } = await api<{ uploadUrl: string }>("/api/saves", {
     method: "POST",

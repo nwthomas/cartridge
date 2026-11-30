@@ -1,8 +1,5 @@
-// The on-screen menu as a pure state machine: (state, input) → (next state, effects).
-// The app runs the effects synchronously, so ones that need the user's gesture (opening
-// the file picker) still happen inside it.
 import type { CatalogEntry } from "../library/catalog";
-import { SHELL_COLOR_IDS, type ShellColorId } from "../ui/colors";
+import { SHELL_COLOR_IDS, type ShellColorId } from "./colors";
 import { gameOptions, type GameAction } from "./game-options";
 import { homeItems, type HomeAction } from "./home";
 import { moveCursor, type MenuInput } from "./navigation";
@@ -23,7 +20,6 @@ export interface MenuState {
   cursor: number;
 }
 
-/** What the menu needs to know about the rest of the app. */
 export interface MenuContext {
   entries: readonly CatalogEntry[];
   pausedTitle: string | null;
@@ -49,7 +45,6 @@ interface Result {
 
 const to = (screen: Screen, cursor = 0, ...effects: MenuEffect[]): Result => ({ state: { screen, cursor }, effects });
 
-/** Back to the home menu with the cursor on the item that led away from it. */
 function home(ctx: MenuContext, from: HomeAction): Result {
   return to(
     { kind: "home" },
@@ -60,8 +55,7 @@ function home(ctx: MenuContext, from: HomeAction): Result {
   );
 }
 
-/** Back to the games list with the cursor on `entry`. */
-function games(ctx: MenuContext, entry?: CatalogEntry): Result {
+export function gamesScreen(ctx: MenuContext, entry?: CatalogEntry): Result {
   const index = entry ? ctx.entries.findIndex((e) => e.name === entry.name) : 0;
   return to({ kind: "games" }, Math.max(index, 0));
 }
@@ -115,7 +109,7 @@ export function reduceMenu(state: MenuState, input: MenuInput, ctx: MenuContext)
       const options = gameOptions(screen.entry);
       if (input === "accept" && options[cursor])
         return to({ kind: "confirm", entry: screen.entry, action: options[cursor].action });
-      if (input === "back") return games(ctx, screen.entry);
+      if (input === "back") return gamesScreen(ctx, screen.entry);
       return move(options.length);
     }
     case "confirm":
@@ -146,7 +140,6 @@ export function reduceMenu(state: MenuState, input: MenuInput, ctx: MenuContext)
   }
 }
 
-/** Screens that show a list the user can tap: the index tapped becomes the cursor, then "accept". */
 export function tapItem(state: MenuState, index: number, ctx: MenuContext): Result {
   return reduceMenu({ ...state, cursor: index }, "accept", ctx);
 }

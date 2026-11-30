@@ -1,4 +1,3 @@
--- Accounts sign in with a one-time code sent by email: no passwords are stored.
 
 create table accounts (
   id uuid primary key default gen_random_uuid(),
@@ -7,8 +6,6 @@ create table accounts (
   last_login_at timestamptz
 );
 
--- One row per code sent. Only a hash of the code is kept; a code is single-use,
--- short-lived, and locked after a few wrong guesses.
 create table login_codes (
   id bigint generated always as identity primary key,
   email text not null,
@@ -20,7 +17,6 @@ create table login_codes (
 );
 create index login_codes_email_created on login_codes (email, created_at desc);
 
--- The session cookie holds a random token; only its SHA-256 is stored here.
 create table sessions (
   token_hash text primary key,
   account_id uuid not null references accounts (id) on delete cascade,

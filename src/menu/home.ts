@@ -5,7 +5,6 @@ export interface HomeItem {
   label: string;
 }
 
-/** The main menu. "Resume" leads when a game is paused, so A goes straight back to it. */
 export function homeItems(pausedGameTitle: string | null): HomeItem[] {
   const items: HomeItem[] = [];
   if (pausedGameTitle) items.push({ action: "resume", label: `Resume ${pausedGameTitle}` });

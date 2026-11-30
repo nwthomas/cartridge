@@ -1,4 +1,3 @@
-// scripts/build-core.sh exports every EMSCRIPTEN_KEEPALIVE function named gk_*.
 
 #include <emscripten/emscripten.h>
 #include <stdbool.h>
@@ -13,11 +12,10 @@
 #include <mgba/core/version.h>
 #include <mgba/internal/gb/gb.h>
 
-// Big enough for the largest screen (GBA 240x160, or GB with SGB borders 256x224).
 #define GK_MAX_WIDTH 256
 #define GK_MAX_HEIGHT 224
 
-// Matches the JS `Platform` values in src/core/types.ts.
+// Matches `Platform` in src/core/types.ts.
 enum {
   GK_PLATFORM_NONE = -1,
   GK_PLATFORM_GB = 0,
@@ -26,7 +24,7 @@ enum {
 
 #define GK_AUDIO_CHANNELS 2
 #define GK_AUDIO_FRAMES 8192
-#define GK_CORE_AUDIO_FRAMES 8192 // GB makes ~2200 frames per video frame
+#define GK_CORE_AUDIO_FRAMES 8192
 
 static struct mCore* core = NULL;
 static mColor* video = NULL;
@@ -55,9 +53,6 @@ EMSCRIPTEN_KEEPALIVE void gk_unload(void) {
   }
 }
 
-// Loads a ROM and, optionally, its cartridge save (`save` may be NULL). Both buffers are
-// copied, so the caller can free them afterwards. Returns the platform, or
-// GK_PLATFORM_NONE on failure.
 EMSCRIPTEN_KEEPALIVE int gk_load_rom(const void* data, size_t size, const void* save,
                                      size_t saveSize) {
   gk_unload();
@@ -80,7 +75,6 @@ EMSCRIPTEN_KEEPALIVE int gk_load_rom(const void* data, size_t size, const void* 
   }
   mCoreInitConfig(core, NULL);
 
-  // No Nintendo BIOS: GBA uses mGBA's built-in HLE BIOS, GB/GBC skip the boot ROM.
   struct mCoreOptions opts = {
     .useBios = false,
     .skipBios = true,
@@ -102,8 +96,7 @@ EMSCRIPTEN_KEEPALIVE int gk_load_rom(const void* data, size_t size, const void* 
     return GK_PLATFORM_NONE;
   }
 
-  // A growable in-memory save file, seeded with the stored save. Loading it here (rather
-  // than restoring later) lets mGBA detect the save type from the file's size.
+  // Loading the save here lets mGBA detect the save type from its size.
   core->loadSave(core, VFileMemChunk(saveSize ? save : NULL, saveSize));
 
   core->setAudioBufferSize(core, GK_CORE_AUDIO_FRAMES);
@@ -130,7 +123,7 @@ EMSCRIPTEN_KEEPALIVE void gk_run_frame(void) {
   }
 }
 
-// Bits match Button in src/core/types.ts.
+// Bits match `Button` in src/core/types.ts.
 EMSCRIPTEN_KEEPALIVE void gk_set_keys(uint32_t keys) {
   if (core) {
     core->setKeys(core, keys);
@@ -180,13 +173,10 @@ EMSCRIPTEN_KEEPALIVE void gk_audio_init(unsigned sampleRate) {
   audioReady = true;
 }
 
-// Call after every gk_run_frame, even when the output is discarded, so the core's buffer
-// never fills.
 EMSCRIPTEN_KEEPALIVE size_t gk_audio_pull(void) {
   if (!core || !audioReady) {
     return 0;
   }
-  // The GBA rate can change at runtime (games pick their own sample interval).
   mAudioResamplerSetSource(&resampler, core->getAudioBuffer(core), core->audioSampleRate(core),
                            true);
   mAudioResamplerProcess(&resampler);
@@ -201,8 +191,6 @@ EMSCRIPTEN_KEEPALIVE const float* gk_audio_samples(void) {
   return pcmFloat;
 }
 
-// Copies the cartridge save (battery SRAM / Flash / EEPROM) into a buffer readable via
-// gk_save_data(). Returns its size, 0 when the game has no save memory (yet).
 EMSCRIPTEN_KEEPALIVE size_t gk_save_clone(void) {
   free(saveCopy);
   saveCopy = NULL;
@@ -212,7 +200,6 @@ EMSCRIPTEN_KEEPALIVE size_t gk_save_clone(void) {
   return core->savedataClone(core, &saveCopy);
 }
 
-// The buffer filled by the last gk_save_clone(). Valid until the next call.
 EMSCRIPTEN_KEEPALIVE const void* gk_save_data(void) {
   return saveCopy;
 }

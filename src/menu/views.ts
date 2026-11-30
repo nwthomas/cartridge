@@ -1,16 +1,38 @@
-// What the screen shows for each menu state. Pure: everything it needs comes in.
+import type { System } from "../core/types";
 import { formatSize, type CatalogEntry } from "../library/catalog";
-import { SHELL_COLOR_IDS, SHELL_COLORS } from "../ui/colors";
-import type { MenuView } from "../ui/ScreenMenu";
+import { SHELL_COLOR_IDS, SHELL_COLORS } from "./colors";
 import { gameOptions } from "./game-options";
 import type { SaveStatus } from "../library/save-sync";
 import { homeItems } from "./home";
 import type { MenuState } from "./state";
 
+export interface MenuItem {
+  label: string;
+  detail?: string;
+  badge?: System;
+  local?: boolean;
+  swatch?: string;
+}
+
+export type MenuView =
+  | {
+      kind: "list";
+      title: string;
+      status?: string;
+      busy?: boolean;
+      items: MenuItem[];
+      cursor: number;
+      hints: string;
+      empty?: string;
+    }
+  | { kind: "progress"; title: string; detail: string; progress: number | null }
+  | { kind: "message"; title: string; detail: string; tone: "info" | "error"; hints: string }
+  | { kind: "upload"; title: string; detail: string; hints: string }
+  | { kind: "info"; title: string; rows: Array<[string, string]>; hints: string };
+
 export interface Library {
   entries: CatalogEntry[];
   loading: boolean;
-  /** Why the bucket couldn't be listed (offline, not configured, signed out), if so. */
   remoteError: string | null;
 }
 
@@ -18,7 +40,6 @@ export interface ViewContext {
   library: Library;
   pausedTitle: string | null;
   online: boolean;
-  /** Rows for the System screen (only computed when shown). */
   systemRows: () => Array<[string, string]>;
 }
 
@@ -47,7 +68,7 @@ export function menuView({ screen, cursor }: MenuState, ctx: ViewContext): MenuV
         busy: library.loading,
         items: library.entries.map((entry) => ({
           label: entry.title,
-          badge: entry.system.toUpperCase() as "GB" | "GBC" | "GBA",
+          badge: entry.system,
           local: entry.local,
           detail: formatSize(entry.size),
         })),
@@ -119,10 +140,8 @@ export function menuView({ screen, cursor }: MenuState, ctx: ViewContext): MenuV
 export interface SystemInfo {
   version: string | null;
   audio: { state: string; sampleRate: number; delayMs: number | null } | null;
-  /** Times the speaker ran out of sound since audio started (heard as crackles). */
   audioDropouts: number | null;
   online: boolean;
-  /** The running or paused game's cloud save; null with no game loaded. */
   save: SaveStatus | null;
   onDevice: number;
   storage: { usage: number; quota: number } | null;

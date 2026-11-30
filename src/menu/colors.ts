@@ -1,6 +1,3 @@
-// Flat shell colours, after the Game Boy Color's lineup. `control` tints the buttons on
-// that shell (light on dark shells, dark on light ones, for contrast), `pressed` is their
-// held state, `ink` the colour for printed labels.
 export interface ShellColor {
   name: string;
   shell: string;
@@ -33,16 +30,12 @@ export function loadShellColor(): ShellColorId {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved && saved in SHELL_COLORS) return saved as ShellColorId;
-  } catch {
-    // Storage unavailable (private mode): fall back to the default.
-  }
+  } catch {}
   return DEFAULT_SHELL;
 }
 
 export function saveShellColor(id: ShellColorId): void {
   try {
     localStorage.setItem(STORAGE_KEY, id);
-  } catch {
-    // Not persisted; the choice still applies for this session.
-  }
+  } catch {}
 }

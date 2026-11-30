@@ -2,8 +2,6 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
 
-// Private site: no indexing, following, caching or previews (robots.txt and the
-// X-Robots-Tag header in next.config.ts say the same).
 export const metadata: Metadata = {
   title: "Cartridge",
   description: "A pocket handheld for my own Game Boy, Game Boy Color and Game Boy Advance ROMs.",

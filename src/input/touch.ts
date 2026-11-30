@@ -1,5 +1,3 @@
-// Touch geometry for the on-screen controls. Pure functions on screen coordinates
-// (CSS pixels, y down), so they're unit-tested apart from the DOM.
 import { Button } from "../core/types";
 
 export interface Circle {
@@ -8,11 +6,6 @@ export interface Circle {
   r: number;
 }
 
-/**
- * D-pad direction for a touch at (dx, dy) from its centre (y down): eight 45° sectors,
- * so a thumb can roll between directions and diagonals without lifting. Nothing inside
- * the dead zone (a fraction of the D-pad's radius).
- */
 export function dpadMask(dx: number, dy: number, radius: number, deadZone = 0.18): number {
   if (Math.hypot(dx, dy) < radius * deadZone) return 0;
   const sector = Math.round(Math.atan2(-dy, dx) / (Math.PI / 4));
@@ -36,10 +29,6 @@ export function dpadMask(dx: number, dy: number, radius: number, deadZone = 0.18
   }
 }
 
-/**
- * A/B for a touch at (x, y): whichever button is nearer, or both when the thumb sits
- * roughly between them (pressing both at once is common in games).
- */
 export function faceMask(x: number, y: number, a: Circle, b: Circle): number {
   const da = Math.hypot(x - a.x, y - a.y);
   const db = Math.hypot(x - b.x, y - b.y);

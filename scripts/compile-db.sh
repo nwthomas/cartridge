@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Writes compile_commands.json for native/*.c so editors (VS Code C/C++, clangd) find
-# Emscripten's and mGBA's headers and use the same defines as the real build. Paths are
-# machine-specific, so the file is gitignored; `make core` regenerates it.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

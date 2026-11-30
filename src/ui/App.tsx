@@ -1,14 +1,10 @@
 "use client";
 
-// The app: the console, its on-screen menu and the game. Keyboard and touch combine into
-// one button mask. While a game runs it goes to the emulator; otherwise new presses drive
-// the menu (src/menu/state.ts). MENU or Escape pauses the game and opens the menu.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { Emulator } from "../core/emulator";
-import type { RomInfo } from "../core/types";
-import { installErrorCapture } from "../diagnostics/errors";
-import { attachKeyboard } from "../input/keyboard";
+import { errorMessage } from "../errors";
 import { mergeCatalog, type CatalogEntry } from "../library/catalog";
+import { GameSession } from "../library/game-session";
 import {
   deleteLocalRom,
   estimateStorage,
@@ -21,59 +17,44 @@ import {
 } from "../library/local";
 import { cleanRomName, displayTitle, MAX_ROM_BYTES } from "../library/names";
 import { deleteRemoteRom, downloadRom, fetchRemoteRoms, uploadRom } from "../library/remote";
-import { loadSaveFor, SaveSync, type SaveStatus } from "../library/save-sync";
+import { loadSaveFor, type SaveStatus } from "../library/save-sync";
+import { loadShellColor, saveShellColor, type ShellColorId } from "../menu/colors";
 import type { GameAction } from "../menu/game-options";
 import { menuInputs, pressed, type MenuInput } from "../menu/navigation";
 import {
   initialMenu,
   reduceMenu,
+  gamesScreen,
   tapItem,
   type MenuContext,
   type MenuEffect,
   type MenuState,
   type Screen,
 } from "../menu/state";
-import { menuView, systemRows, type Library } from "../menu/views";
+import { menuView, systemRows, type Library, type MenuView } from "../menu/views";
 import { registerServiceWorker } from "../pwa/register";
-import { loadShellColor, saveShellColor, type ShellColorId } from "./colors";
 import { Console } from "./Console";
-import { ScreenMenu, type MenuView } from "./ScreenMenu";
-
-interface Game {
-  name: string;
-  title: string;
-  info: RomInfo;
-}
-
-const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
+import { ScreenMenu } from "./ScreenMenu";
+import { useButtons } from "./useButtons";
 
 export function App() {
   const [emulator, setEmulator] = useState<Emulator | null>(null);
+  const [session, setSession] = useState<GameSession | null>(null);
+  const [, sessionChanged] = useReducer((n: number) => n + 1, 0);
   const [startError, setStartError] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState>(initialMenu);
   const [library, setLibrary] = useState<Library>({ entries: [], loading: false, remoteError: null });
-  const [game, setGame] = useState<Game | null>(null);
-  const [running, setRunning] = useState(false);
-  const [held, setHeld] = useState(0);
   const [storage, setStorage] = useState<{ usage: number; quota: number } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [saveStatus, setSaveStatus] = useState<SaveStatus | null>(null);
-  // Client-only component (no SSR), so localStorage is available on first render.
   const [color, setColor] = useState<ShellColorId>(loadShellColor);
-
-  const keyboardMask = useRef(0);
-  const touchMask = useRef(0);
-  const lastMask = useRef(0);
-  /** Buttons held when a game resumed: kept from the game until released. */
-  const suppressed = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
-  const saveSync = useRef<SaveSync | null>(null);
 
-  // Event handlers read the latest state from here: they run outside render, and must act
-  // synchronously inside the user's gesture (the file picker and audio require it).
-  const latest = useRef({ emulator, menu, library, game, running, color });
+  // Handlers must act synchronously inside the user's gesture (file picker, audio), so
+  // they read the latest state from here rather than from a render's closure.
+  const latest = useRef({ session, menu, library, color });
   useLayoutEffect(() => {
-    latest.current = { emulator, menu, library, game, running, color };
+    latest.current = { session, menu, library, color };
   });
 
   const show = useCallback((screen: Screen, cursor = 0) => {
@@ -85,18 +66,16 @@ export function App() {
     [],
   );
 
-  // --- Startup -----------------------------------------------------------------------
-
   useEffect(() => {
-    installErrorCapture();
     let disposed = false;
     let created: Emulator | null = null;
     Emulator.create().then(
       (emu) => {
         created = emu;
-        // StrictMode (dev) mounts twice: the first instance is already unmounted.
+        // StrictMode mounts twice in development.
         if (disposed) return emu.dispose();
         setEmulator(emu);
+        setSession(new GameSession(emu, sessionChanged));
         if (process.env.NODE_ENV === "development") Object.assign(globalThis, { __cartridge: emu });
         void registerServiceWorker(() => emu.loadedUrls());
         void requestPersistentStorage();
@@ -109,14 +88,11 @@ export function App() {
     };
   }, []);
 
-  // --- Library and game flows -------------------------------------------------------
-
   const refreshLibrary = useCallback(async () => {
     setLibrary((lib) => ({ ...lib, loading: true }));
     let local: Awaited<ReturnType<typeof listLocalRoms>> = [];
     try {
       local = await listLocalRoms();
-      // Show what's on the device right away; the bucket may be slow or unreachable.
       setLibrary((lib) => ({ ...lib, entries: mergeCatalog(null, local) }));
     } catch (error) {
       console.error("cartridge: couldn't read downloaded ROMs", error);
@@ -128,30 +104,15 @@ export function App() {
     }
   }, []);
 
-  const resume = useCallback(async () => {
-    const { emulator: emu, game: current } = latest.current;
-    if (!emu || !current) return;
-    suppressed.current = lastMask.current;
-    emu.setButtons(0);
-    saveSync.current?.resume();
-    await emu.powerOn();
-    setRunning(true);
-  }, []);
-
   const pause = useCallback(async () => {
-    const emu = latest.current.emulator;
-    if (!emu) return;
-    await emu.powerOff();
-    emu.setButtons(0);
-    setRunning(false);
     show({ kind: "home" });
-    await saveSync.current?.pause();
+    await latest.current.session?.pause();
   }, [show]);
 
   const play = useCallback(
     async (entry: CatalogEntry) => {
-      const emu = latest.current.emulator;
-      if (!emu) return;
+      const current = latest.current.session;
+      if (!current) return;
       const fail = (detail: string) =>
         show({ kind: "message", title: "Can't play", detail, tone: "error", back: "games" });
       try {
@@ -163,25 +124,17 @@ export function App() {
           show({ kind: "busy", title: "Saving", detail: "Keeping a copy on this device…", progress: null });
           await saveLocalRom(entry.name, bytes);
         }
-        // Finish saving whatever was running before replacing it.
-        await saveSync.current?.stop();
-        saveSync.current = null;
         show({ kind: "busy", title: "Loading save", detail: entry.title, progress: null });
+        await current.eject();
         const save = await loadSaveFor(entry.name);
         show({ kind: "busy", title: "Starting", detail: entry.title, progress: null });
-        const info = await emu.loadRom(bytes, save.bytes);
-        if (!info) {
+        if (!(await current.insert(entry.name, entry.title, bytes, save))) {
           if (downloaded) await deleteLocalRom(entry.name).catch(() => {});
           return fail(`${entry.title} isn't a Game Boy, Game Boy Color or Game Boy Advance ROM.`);
         }
-        saveSync.current = new SaveSync(emu, entry.name);
-        saveSync.current.start(save.needsUpload);
         await markPlayed(entry.name).catch(() => {});
-        setGame({ name: entry.name, title: entry.title, info });
         show({ kind: "home" });
-        suppressed.current = lastMask.current;
-        await emu.powerOn();
-        setRunning(true);
+        await current.resume();
         void refreshLibrary();
       } catch (error) {
         fail(errorMessage(error));
@@ -218,27 +171,28 @@ export function App() {
     [refreshLibrary, setProgress, show],
   );
 
+  const menuContext = (): MenuContext => {
+    const { session: current, library: lib, color: shell } = latest.current;
+    return { entries: lib.entries, pausedTitle: pausedTitle(current), color: shell };
+  };
+
   const runGameAction = useCallback(
     async (entry: CatalogEntry, action: GameAction) => {
-      const toGame = () => {
-        const index = latest.current.library.entries.findIndex((e) => e.name === entry.name);
-        show({ kind: "games" }, Math.max(index, 0));
+      const back = () => {
+        const { screen, cursor } = gamesScreen(menuContext(), entry).state;
+        show(screen, cursor);
       };
       if (action === "remove-download") {
         await deleteLocalRom(entry.name).catch((error: unknown) => console.error("cartridge: remove failed", error));
         await refreshLibrary();
-        return toGame();
+        return back();
       }
       show({ kind: "busy", title: "Deleting", detail: entry.title, progress: null });
       try {
         await deleteRemoteRom(entry.name);
         await deleteLocalRom(entry.name).catch(() => {});
-        if (latest.current.game?.name === entry.name) {
-          // Nothing left to resume. The save is kept, as for any deleted game.
-          await saveSync.current?.stop();
-          saveSync.current = null;
-          setGame(null);
-        }
+        const current = latest.current.session;
+        if (current?.game?.name === entry.name) await current.eject();
         await refreshLibrary();
         show({
           kind: "message",
@@ -254,24 +208,14 @@ export function App() {
     [refreshLibrary, show],
   );
 
-  // --- Menu --------------------------------------------------------------------------
-
-  const menuContext = (): MenuContext => {
-    const { library: lib, game: loaded, running: isRunning, color: current } = latest.current;
-    return { entries: lib.entries, pausedTitle: loaded && !isRunning ? loaded.title : null, color: current };
-  };
-
   const logout = useCallback(async () => {
     show({ kind: "busy", title: "Logging out", detail: "Saving your game…", progress: null });
-    const emu = latest.current.emulator;
-    if (latest.current.running && emu) {
-      await emu.powerOff();
-      setRunning(false);
-    }
-    await saveSync.current?.stop();
+    await latest.current.session?.eject();
     const response = await fetch("/api/logout", { method: "POST" }).catch(() => null);
-    if (response?.ok) forgetAccount();
-    if (!response?.ok) {
+    if (response?.ok) {
+      forgetAccount();
+      location.replace("/login");
+    } else {
       show({
         kind: "message",
         title: "Can't log out",
@@ -279,9 +223,7 @@ export function App() {
         tone: "error",
         back: "home",
       });
-      return;
     }
-    location.replace("/login");
   }, [show]);
 
   const runEffects = useCallback(
@@ -289,7 +231,7 @@ export function App() {
       for (const effect of effects) {
         switch (effect.type) {
           case "resume":
-            void resume();
+            void latest.current.session?.resume();
             break;
           case "refreshLibrary":
             void refreshLibrary();
@@ -316,12 +258,12 @@ export function App() {
         }
       }
     },
-    [logout, play, refreshLibrary, resume, runGameAction],
+    [logout, play, refreshLibrary, runGameAction],
   );
 
   const apply = useCallback(
     ({ state, effects }: { state: MenuState; effects: MenuEffect[] }) => {
-      latest.current.menu = state; // several inputs can arrive in one event
+      latest.current.menu = state;
       setMenu(state);
       runEffects(effects);
     },
@@ -333,47 +275,27 @@ export function App() {
     [apply],
   );
 
-  // --- Input -------------------------------------------------------------------------
-
-  const update = useCallback(() => {
-    const mask = keyboardMask.current | touchMask.current;
-    setHeld(mask);
-    const newly = pressed(lastMask.current, mask);
-    lastMask.current = mask;
-    const { emulator: emu, running: isRunning } = latest.current;
-    if (isRunning && emu) {
-      suppressed.current &= mask;
-      emu.setButtons(mask & ~suppressed.current);
-    } else {
-      for (const input of menuInputs(newly)) dispatch(input);
-    }
-  }, [dispatch]);
-
-  useEffect(
-    () =>
-      attachKeyboard((mask) => {
-        keyboardMask.current = mask;
-        update();
-      }),
-    [update],
-  );
+  const { held, onTouchMask } = useButtons((mask, previous) => {
+    if (latest.current.session?.setButtons(mask)) return;
+    for (const input of menuInputs(pressed(previous, mask))) dispatch(input);
+  });
 
   useEffect(() => {
-    // Every gesture is a chance to start audio (iOS allows it only inside one).
-    const unlock = () => latest.current.emulator?.unlockAudio();
+    // iOS only starts audio inside a gesture.
+    const unlock = () => emulator?.unlockAudio();
     const onKey = (e: KeyboardEvent) => {
       unlock();
       if (e.key !== "Escape") return;
-      if (latest.current.running) void pause();
+      if (session?.running) void pause();
       else dispatch("back");
     };
     const onVisibility = () => {
       const visible = document.visibilityState === "visible";
-      void latest.current.emulator?.setPageVisible(visible);
-      // iOS may never wake a backgrounded app: save now.
-      if (!visible) void saveSync.current?.flush();
+      void emulator?.setPageVisible(visible);
+      // iOS may never wake a backgrounded app.
+      if (!visible) void session?.flushSave();
     };
-    const onPageHide = () => void saveSync.current?.flush();
+    const onPageHide = () => void session?.flushSave();
     window.addEventListener("keydown", onKey);
     window.addEventListener("pointerup", unlock, true);
     window.addEventListener("click", unlock, true);
@@ -386,28 +308,19 @@ export function App() {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", onPageHide);
     };
-  }, [dispatch, pause]);
-
-  const onTouchMask = useCallback(
-    (mask: number) => {
-      touchMask.current = mask;
-      update();
-    },
-    [update],
-  );
+  }, [dispatch, emulator, pause, session]);
 
   const onMenuButton = useCallback(() => {
-    if (latest.current.running) void pause();
-    else if (latest.current.game) void resume();
-  }, [pause, resume]);
+    if (session?.running) void pause();
+    else void session?.resume();
+  }, [pause, session]);
 
-  // System Info shows live numbers (save sync, dropouts): refresh them while it's open.
   const onSystemScreen = menu.screen.kind === "system";
   useEffect(() => {
     if (!onSystemScreen) return;
     const tick = () => {
       setNow(Date.now());
-      setSaveStatus(saveSync.current?.status ?? null);
+      setSaveStatus(latest.current.session?.saveStatus ?? null);
       void estimateStorage().then(setStorage);
     };
     tick();
@@ -415,13 +328,13 @@ export function App() {
     return () => clearInterval(timer);
   }, [onSystemScreen]);
 
-  // --- View --------------------------------------------------------------------------
-
+  const game = session?.game ?? null;
+  const running = session?.running ?? false;
   const view: MenuView = startError
     ? { kind: "message", title: "Can't start", detail: startError, tone: "error", hints: "Reload to retry" }
     : menuView(menu, {
         library,
-        pausedTitle: game && !running ? game.title : null,
+        pausedTitle: pausedTitle(session),
         online: navigator.onLine,
         systemRows: () =>
           systemRows({
@@ -455,7 +368,7 @@ export function App() {
           />
         }
       />
-      {/* No `accept`: iOS greys out file types it doesn't know (.gba), so names are checked after picking. */}
+      {/* No `accept`: iOS greys out file types it doesn't know (.gba). */}
       <input
         ref={fileInput}
         type="file"
@@ -469,4 +382,8 @@ export function App() {
       />
     </>
   );
+}
+
+function pausedTitle(session: GameSession | null): string | null {
+  return session?.game && !session.running ? session.game.title : null;
 }

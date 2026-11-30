@@ -1,6 +1,4 @@
-// Next.js (Turbopack) runs Babel automatically when this file exists. It's here only for
-// StyleX: the plugin compiles stylex.create() calls to class names, and the PostCSS plugin
-// (postcss.config.js) collects the CSS into src/app/globals.css.
+// Only for StyleX: compiles stylex.create() to class names (CSS collected by postcss.config.js).
 const path = require("node:path");
 
 module.exports = {

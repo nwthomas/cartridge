@@ -14,8 +14,6 @@ export interface FrameView {
   pixels: Uint32Array;
 }
 
-// A reader copying a frame (microseconds) is only overwritten if the worker publishes
-// two whole frames meanwhile (several milliseconds).
 export class FrameBuffer {
   readonly sab: SharedArrayBuffer;
   private readonly header: Int32Array;
@@ -71,18 +69,13 @@ const A_CLEAR_AT = 4;
 const A_MAX_LATENCY = 5;
 const A_HEADER = 8;
 
-/**
- * Single-producer (emulator worker), single-consumer (audio worklet) ring of stereo
- * frames. Only the reader moves the read position, so a clear is a request that the
- * reader carries out on its next read; it also caps how far behind it can fall.
- */
 export class AudioRing {
   readonly sab: SharedArrayBuffer;
   readonly capacity: number;
   private readonly header: Int32Array;
   private readonly data: Float32Array;
 
-  /** `capacityFrames` must be a power of two, so positions stay continuous when the counters wrap. */
+  /** A power of two, so positions stay continuous when the counters wrap. */
   static create(capacityFrames: number): AudioRing {
     if (capacityFrames <= 0 || (capacityFrames & (capacityFrames - 1)) !== 0) {
       throw new RangeError(`AudioRing capacity must be a power of two, got ${capacityFrames}`);
@@ -97,7 +90,6 @@ export class AudioRing {
     this.capacity = this.data.length / 2;
   }
 
-  /** Frames waiting to be played (as the writer sees it, counting a pending clear). */
   available(): number {
     const from = Atomics.load(this.header, A_CLEAR_PENDING)
       ? Atomics.load(this.header, A_CLEAR_AT)
@@ -105,7 +97,6 @@ export class AudioRing {
     return (Atomics.load(this.header, A_WRITE) - from) >>> 0;
   }
 
-  /** Total frames the reader has consumed; it moves only while audio is actually playing. */
   readPosition(): number {
     return Atomics.load(this.header, A_READ);
   }
@@ -114,7 +105,6 @@ export class AudioRing {
     return Atomics.load(this.header, A_UNDERRUNS);
   }
 
-  /** The most the reader lets queue up before skipping ahead (0 = no limit). */
   setMaxLatency(frames: number): void {
     Atomics.store(this.header, A_MAX_LATENCY, Math.min(frames, this.capacity) | 0);
   }
@@ -135,8 +125,6 @@ export class AudioRing {
     let read = Atomics.load(this.header, A_READ);
     const write = Atomics.load(this.header, A_WRITE);
     if (Atomics.exchange(this.header, A_CLEAR_PENDING, 0)) read = Atomics.load(this.header, A_CLEAR_AT);
-    // Fallen too far behind (e.g. the output stalled): skip to half the limit so sound
-    // stays in step with the picture.
     const max = Atomics.load(this.header, A_MAX_LATENCY);
     if (max > 0 && (write - read) >>> 0 > max) read = (write - (max >>> 1)) | 0;
 
@@ -150,14 +138,12 @@ export class AudioRing {
     if (n < left.length) {
       left.fill(0, n);
       right.fill(0, n);
-      // Only count real starvation, not an idle ring (paused / not started).
       if (n > 0 || write !== 0) Atomics.add(this.header, A_UNDERRUNS, 1);
     }
     Atomics.store(this.header, A_READ, (read + n) | 0);
     return n;
   }
 
-  /** Drops everything written so far (applied by the reader on its next read). */
   clear(): void {
     Atomics.store(this.header, A_CLEAR_AT, Atomics.load(this.header, A_WRITE));
     Atomics.store(this.header, A_CLEAR_PENDING, 1);
