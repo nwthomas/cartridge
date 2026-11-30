@@ -16,7 +16,6 @@ export type Screen =
   | { kind: "options"; entry: CatalogEntry }
   | { kind: "confirm"; entry: CatalogEntry; action: GameAction }
   | { kind: "system" }
-  | { kind: "controls" }
   | { kind: "colors"; original: ShellColorId };
 
 export interface MenuState {
@@ -39,7 +38,8 @@ export type MenuEffect =
   | { type: "gameAction"; entry: CatalogEntry; action: GameAction }
   | { type: "benchmark" }
   | { type: "previewColor"; color: ShellColorId }
-  | { type: "saveColor"; color: ShellColorId };
+  | { type: "saveColor"; color: ShellColorId }
+  | { type: "logout" };
 
 export const initialMenu: MenuState = { screen: { kind: "home" }, cursor: 0 };
 
@@ -86,10 +86,10 @@ export function reduceMenu(state: MenuState, input: MenuInput, ctx: MenuContext)
           return to({ kind: "upload" });
         case "colors":
           return to({ kind: "colors", original: ctx.color }, SHELL_COLOR_IDS.indexOf(ctx.color));
-        case "controls":
-          return to({ kind: "controls" });
         case "system":
           return to({ kind: "system" });
+        case "logout":
+          return { state, effects: [{ type: "logout" }] };
         default:
           return stay();
       }
@@ -124,8 +124,6 @@ export function reduceMenu(state: MenuState, input: MenuInput, ctx: MenuContext)
         return { state, effects: [{ type: "gameAction", entry: screen.entry, action: screen.action }] };
       if (input === "back") return to({ kind: "options", entry: screen.entry });
       return stay();
-    case "controls":
-      return input === "accept" || input === "back" ? home(ctx, "controls") : stay();
     case "system":
       if (input === "accept") return { state, effects: [{ type: "benchmark" }] };
       if (input === "back") return home(ctx, "system");

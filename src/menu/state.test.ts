@@ -88,6 +88,10 @@ test("upload screen: A opens the file picker", () => {
   expect(reduceMenu({ screen: { kind: "upload" }, cursor: 0 }, "accept", ctx).effects).toEqual([{ type: "pickFile" }]);
 });
 
+test("Logout is the last home item", () => {
+  expect(reduceMenu({ screen: { kind: "home" }, cursor: 4 }, "accept", ctx).effects).toEqual([{ type: "logout" }]);
+});
+
 test("busy ignores input", () => {
   const busy: MenuState = { screen: { kind: "busy", title: "x", detail: "y", progress: null }, cursor: 0 };
   expect(reduceMenu(busy, "back", ctx)).toEqual({ state: busy, effects: [] });

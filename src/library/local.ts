@@ -4,28 +4,69 @@
 import type { LocalRom } from "./catalog";
 import type { LocalSaveInfo } from "./saves";
 
-const DB_NAME = "gamekid";
 const DB_VERSION = 2;
+const ACCOUNT_KEY = "gamekid.account";
 const META = "roms";
 const DATA = "romData";
 const SAVES = "saves";
 
 let dbPromise: Promise<IDBDatabase> | null = null;
+let accountPromise: Promise<string | null> | null = null;
+
+/**
+ * Which account's device storage to use: each account gets its own database, so people
+ * sharing a device never see each other's downloads or saves. Asks the server who's signed
+ * in, and remembers it so the installed app still finds the right data offline.
+ */
+function currentAccount(): Promise<string | null> {
+  accountPromise ??= (async () => {
+    try {
+      const response = await fetch("/api/me", { cache: "no-store" });
+      if (response.ok) {
+        const { accountId } = (await response.json()) as { accountId: string };
+        localStorage.setItem(ACCOUNT_KEY, accountId);
+        return accountId;
+      }
+      if (response.status === 401) localStorage.removeItem(ACCOUNT_KEY);
+    } catch {
+      // Offline: fall back to the account last signed in on this device.
+    }
+    return localStorage.getItem(ACCOUNT_KEY);
+  })();
+  return accountPromise;
+}
+
+/** Forgets the signed-in account on this device (logout). Its downloads stay for next time. */
+export function forgetAccount(): void {
+  localStorage.removeItem(ACCOUNT_KEY);
+  accountPromise = null;
+  void dbPromise?.then((db) => db.close()).catch(() => {});
+  dbPromise = null;
+}
 
 function openDb(): Promise<IDBDatabase> {
   dbPromise ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(META)) db.createObjectStore(META, { keyPath: "name" });
-      if (!db.objectStoreNames.contains(DATA)) db.createObjectStore(DATA);
-      if (!db.objectStoreNames.contains(SAVES)) db.createObjectStore(SAVES, { keyPath: "name" });
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error("The ROM database is open in an older tab; close it and retry."));
+    void currentAccount().then((accountId) => {
+      if (!accountId) return reject(new Error("Not signed in on this device. Connect and sign in first."));
+      openAccountDb(`gamekid:${accountId}`, resolve, reject);
+    });
   });
+  // A failed open (e.g. not signed in yet) shouldn't stick: try again next time.
+  dbPromise.catch(() => (dbPromise = null));
   return dbPromise;
+}
+
+function openAccountDb(name: string, resolve: (db: IDBDatabase) => void, reject: (error: unknown) => void): void {
+  const request = indexedDB.open(name, DB_VERSION);
+  request.onupgradeneeded = () => {
+    const db = request.result;
+    if (!db.objectStoreNames.contains(META)) db.createObjectStore(META, { keyPath: "name" });
+    if (!db.objectStoreNames.contains(DATA)) db.createObjectStore(DATA);
+    if (!db.objectStoreNames.contains(SAVES)) db.createObjectStore(SAVES, { keyPath: "name" });
+  };
+  request.onsuccess = () => resolve(request.result);
+  request.onerror = () => reject(request.error);
+  request.onblocked = () => reject(new Error("The ROM database is open in an older tab; close it and retry."));
 }
 
 function done(tx: IDBTransaction): Promise<void> {

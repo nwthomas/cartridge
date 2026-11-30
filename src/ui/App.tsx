@@ -11,6 +11,7 @@ import { attachKeyboard } from "../input/keyboard";
 import { mergeCatalog, type CatalogEntry } from "../library/catalog";
 import {
   deleteLocalRom,
+  forgetAccount,
   listLocalRoms,
   markPlayed,
   readLocalRom,
@@ -261,6 +262,29 @@ export function App() {
     return { entries: lib.entries, pausedTitle: loaded && !isRunning ? loaded.title : null, color: current };
   };
 
+  const logout = useCallback(async () => {
+    show({ kind: "busy", title: "Logging out", detail: "Saving your game…", progress: null });
+    const emu = latest.current.emulator;
+    if (latest.current.running && emu) {
+      await emu.powerOff();
+      setRunning(false);
+    }
+    await saveSync.current?.stop();
+    const response = await fetch("/api/logout", { method: "POST" }).catch(() => null);
+    if (response?.ok) forgetAccount();
+    if (!response?.ok) {
+      show({
+        kind: "message",
+        title: "Can't log out",
+        detail: "You're offline. Try again when connected.",
+        tone: "error",
+        back: "home",
+      });
+      return;
+    }
+    location.replace("/login");
+  }, [show]);
+
   const runEffects = useCallback(
     (effects: MenuEffect[]) => {
       for (const effect of effects) {
@@ -290,10 +314,13 @@ export function App() {
             saveShellColor(effect.color);
             setColor(effect.color);
             break;
+          case "logout":
+            void logout();
+            break;
         }
       }
     },
-    [play, refreshLibrary, resume, runBenchmark, runGameAction],
+    [logout, play, refreshLibrary, resume, runBenchmark, runGameAction],
   );
 
   const apply = useCallback(

@@ -1,5 +1,4 @@
 // What the screen shows for each menu state. Pure: everything it needs comes in.
-import { KEY_LEGEND } from "../input/keyboard";
 import { formatSize, type CatalogEntry } from "../library/catalog";
 import { SHELL_COLOR_IDS, SHELL_COLORS } from "../ui/colors";
 import type { MenuView } from "../ui/ScreenMenu";
@@ -38,11 +37,11 @@ export function menuView({ screen, cursor }: MenuState, ctx: ViewContext): MenuV
       const status = library.loading
         ? "loading…"
         : library.remoteError
-          ? `${ctx.online ? "cloud unavailable" : "offline"} · ${onDevice} here`
-          : `${library.entries.length} games · ${onDevice} here`;
+          ? `${ctx.online ? "cloud unavailable" : "offline"} · ${onDevice} downloaded`
+          : `${library.entries.length} games · ${onDevice} downloaded`;
       return {
         kind: "list",
-        title: "Play",
+        title: "Library",
         status,
         items: library.entries.map((entry) => ({
           label: entry.title,
@@ -102,19 +101,12 @@ export function menuView({ screen, cursor }: MenuState, ctx: ViewContext): MenuV
             hints: "A remove · B cancel",
           };
     }
-    case "controls":
-      return {
-        kind: "info",
-        title: "Controls",
-        rows: [...KEY_LEGEND.map(([keys, button]): [string, string] => [button, keys]), ["Menu", "Escape"]],
-        hints: "Touch: tap and slide on the buttons · B back",
-      };
     case "system":
-      return { kind: "info", title: "System", rows: ctx.systemRows(), hints: "A benchmark game · B back" };
+      return { kind: "info", title: "System Info", rows: ctx.systemRows(), hints: "A benchmark game · B back" };
     case "colors":
       return {
         kind: "list",
-        title: "Shell color",
+        title: "Shell Color",
         items: SHELL_COLOR_IDS.map((id) => ({ label: SHELL_COLORS[id].name, swatch: SHELL_COLORS[id].shell })),
         cursor,
         hints: "▲▼ preview · A keep · B cancel",

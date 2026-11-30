@@ -1,4 +1,4 @@
-export type HomeAction = "resume" | "play" | "upload" | "colors" | "controls" | "system";
+export type HomeAction = "resume" | "play" | "upload" | "colors" | "system" | "logout";
 
 export interface HomeItem {
   action: HomeAction;
@@ -10,11 +10,11 @@ export function homeItems(pausedGameTitle: string | null): HomeItem[] {
   const items: HomeItem[] = [];
   if (pausedGameTitle) items.push({ action: "resume", label: `Resume ${pausedGameTitle}` });
   items.push(
-    { action: "play", label: "Play a game" },
-    { action: "upload", label: "Upload a game" },
-    { action: "colors", label: "Shell color" },
-    { action: "controls", label: "Controls" },
-    { action: "system", label: "System info" },
+    { action: "play", label: "Library" },
+    { action: "upload", label: "Upload" },
+    { action: "colors", label: "Shell Color" },
+    { action: "system", label: "System Info" },
+    { action: "logout", label: "Logout" },
   );
   return items;
 }

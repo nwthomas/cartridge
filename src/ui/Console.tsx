@@ -63,8 +63,9 @@ export function Console({ frames, system, showGame, held, color, onTouchMask, on
               height={160}
               {...stylex.props(styles.canvas, !showGame && styles.hidden)}
             />
-            {!showGame && <div {...stylex.props(styles.menu)}>{menu}</div>}
           </div>
+          {/* The menu covers the whole black area, not just the game screen. */}
+          {!showGame && <div {...stylex.props(styles.menu)}>{menu}</div>}
         </div>
 
         <div ref={panelRef} {...stylex.props(styles.panel)} data-testid="controls">
@@ -273,6 +274,7 @@ const styles = stylex.create({
     transition: "background-color 200ms",
   },
   top: {
+    position: "relative",
     flexGrow: 1,
     minHeight: 0,
     display: "flex",
@@ -285,7 +287,6 @@ const styles = stylex.create({
     width: "100%",
     aspectRatio: aspect,
     backgroundColor: "#000",
-    containerType: "size",
   }),
   canvas: {
     display: "block",
@@ -299,6 +300,8 @@ const styles = stylex.create({
   menu: {
     position: "absolute",
     inset: 0,
+    top: "env(safe-area-inset-top)",
+    containerType: "size",
   },
   // Under half the screen height, so every control is within thumb reach.
   panel: {

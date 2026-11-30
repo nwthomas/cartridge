@@ -1,4 +1,4 @@
-.PHONY: build check clean compile-db core core-check core-debug dev fmt fmt-check fmt-c fmt-check-c fmt-ts fmt-check-ts help i install lint lint-c lint-ts preview s3-cors test test-roms typecheck
+.PHONY: build check clean compile-db core migrate core-check core-debug dev fmt fmt-check fmt-c fmt-check-c fmt-ts fmt-check-ts help i install lint lint-c lint-ts preview s3-cors test test-roms typecheck
 
 CORE := src/core/wasm/mgba.js
 ENSURE_CORE = @test -f $(CORE) || $(MAKE) core
@@ -64,6 +64,9 @@ lint-c: ## Compile native/ strictly and run clang-tidy on it (needs emsdk, brew 
 
 lint-ts: ## Lint TypeScript with oxlint, warnings as errors
 	bun run lint
+
+migrate: ## Apply db/migrations/*.sql to DATABASE_URL (each once, in order)
+	bun scripts/migrate.ts
 
 preview: ## Serve the production build locally (run `make build` first)
 	bun run start

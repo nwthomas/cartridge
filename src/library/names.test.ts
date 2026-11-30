@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { cleanRomName, displayTitle, keyForName, nameForKey, systemForName } from "./names";
+import { accountPrefix, cleanRomName, displayTitle, keyForName, nameForKey, systemForName } from "./names";
+
+const ME = "0b5e6c0e-5c8f-4d6b-9a50-3f1f1f6a7c21";
+const THEM = "9d2c4a71-2e0b-4c1e-8f3a-6b7d5e4c3b2a";
 
 describe("systemForName", () => {
   test("maps extensions to systems, case-insensitively", () => {
@@ -34,15 +37,26 @@ describe("cleanRomName", () => {
 });
 
 describe("keys", () => {
-  test("round-trip through the bucket prefix", () => {
-    expect(nameForKey(keyForName("Game.gba"))).toBe("Game.gba");
+  test("live under the account's prefix and round-trip", () => {
+    expect(keyForName(ME, "Game.gba")).toBe(`users/${ME}/roms/Game.gba`);
+    expect(nameForKey(ME, keyForName(ME, "Game.gba"))).toBe("Game.gba");
   });
 
-  test("ignore keys outside the prefix or that aren't clean ROM names", () => {
-    expect(nameForKey("saves/Game.sav")).toBeNull();
-    expect(nameForKey("roms/")).toBeNull();
-    expect(nameForKey("roms/nested/Game.gba")).toBeNull();
-    expect(nameForKey("roms/readme.txt")).toBeNull();
+  test("never resolve another account's keys", () => {
+    expect(nameForKey(ME, keyForName(THEM, "Game.gba"))).toBeNull();
+  });
+
+  test("ignore keys outside the ROM folder or that aren't clean ROM names", () => {
+    expect(nameForKey(ME, `users/${ME}/saves/Game.gba.sav`)).toBeNull();
+    expect(nameForKey(ME, `users/${ME}/roms/`)).toBeNull();
+    expect(nameForKey(ME, `users/${ME}/roms/nested/Game.gba`)).toBeNull();
+    expect(nameForKey(ME, `users/${ME}/roms/readme.txt`)).toBeNull();
+    expect(nameForKey(ME, "roms/Game.gba")).toBeNull();
+  });
+
+  test("account ids must be UUIDs, so they can't escape their folder", () => {
+    expect(() => accountPrefix("../other")).toThrow();
+    expect(() => accountPrefix("")).toThrow();
   });
 });
 

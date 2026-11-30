@@ -14,16 +14,6 @@ export const KEY_MAP: Readonly<Record<string, number>> = {
   KeyS: Button.R,
 };
 
-export const KEY_LEGEND: ReadonlyArray<[keys: string, button: string]> = [
-  ["← ↑ → ↓", "D-pad"],
-  ["X", "A"],
-  ["Z", "B"],
-  ["Enter", "Start"],
-  ["Backspace / R-Shift", "Select"],
-  ["A", "L"],
-  ["S", "R"],
-];
-
 export function attachKeyboard(onChange: (mask: ButtonMask) => void): () => void {
   const held = new Map<string, number>();
   let mask = 0;

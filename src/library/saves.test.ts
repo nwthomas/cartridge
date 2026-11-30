@@ -38,5 +38,6 @@ describe("chooseSave", () => {
 });
 
 test("saves live beside the ROM name", () => {
-  expect(saveKeyForName("Game.gba")).toBe("saves/Game.gba.sav");
+  const id = "0b5e6c0e-5c8f-4d6b-9a50-3f1f1f6a7c21";
+  expect(saveKeyForName(id, "Game.gba")).toBe(`users/${id}/saves/Game.gba.sav`);
 });

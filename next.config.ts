@@ -14,6 +14,11 @@ const config: NextConfig = {
   // `make typecheck` runs TypeScript 7 (tsgo) directly; Next's built-in check needs the
   // TypeScript 5 JS API, which TS 7 doesn't ship.
   typescript: { ignoreBuildErrors: true },
+  turbopack: {
+    // Emscripten's `new URL(".", import.meta.url)` (the script's folder, worked out at
+    // runtime) looks like an asset reference to Turbopack. mgba.wasm resolves separately.
+    ignoreIssue: [{ path: "**/src/core/wasm/mgba.js", title: /Module not found/ }],
+  },
   async headers() {
     return [
       { source: "/:path*", headers: everyResponse },

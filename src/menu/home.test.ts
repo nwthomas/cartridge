@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { homeItems } from "./home";
 
 test("home menu without a paused game", () => {
-  expect(homeItems(null).map((i) => i.action)).toEqual(["play", "upload", "colors", "controls", "system"]);
+  expect(homeItems(null).map((i) => i.action)).toEqual(["play", "upload", "colors", "system", "logout"]);
 });
 
 test("a paused game is resumable from the first item", () => {

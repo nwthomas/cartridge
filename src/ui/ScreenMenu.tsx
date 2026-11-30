@@ -1,6 +1,7 @@
 "use client";
 
 import * as stylex from "@stylexjs/stylex";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { visibleRange } from "../menu/navigation";
 
 export interface MenuItem {
@@ -32,17 +33,37 @@ interface Props {
   onBack: () => void;
 }
 
-const LIST_ROWS = 6;
+// Row height and list padding, as fractions of the menu's width (matches styles.row/list).
+const ROW_HEIGHT = 0.0747;
+const LIST_PADDING = 2 * 0.0107;
+
+/** How many list rows fit the menu body, which is as tall as the black area allows. */
+function useListRows(body: RefObject<HTMLDivElement | null>): number {
+  const [rows, setRows] = useState(6);
+  useEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      const width = el.clientWidth;
+      setRows(Math.max(3, Math.floor((el.clientHeight - width * LIST_PADDING) / (width * ROW_HEIGHT))));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [body]);
+  return rows;
+}
 
 export function ScreenMenu({ view, onTapItem, onChooseFile, onBack }: Props) {
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const rows = useListRows(bodyRef);
   return (
     <div {...stylex.props(styles.screen)} data-testid="menu" data-view={view.kind}>
       <div {...stylex.props(styles.header)}>
         <span {...stylex.props(styles.title)}>{view.title}</span>
         {view.kind === "list" && view.status && <span {...stylex.props(styles.status)}>{view.status}</span>}
       </div>
-      <div {...stylex.props(styles.body)}>
-        <Body view={view} onTapItem={onTapItem} onChooseFile={onChooseFile} />
+      <div ref={bodyRef} {...stylex.props(styles.body)}>
+        <Body view={view} rows={rows} onTapItem={onTapItem} onChooseFile={onChooseFile} />
       </div>
       {"hints" in view && (
         <button type="button" {...stylex.props(styles.hints)} onClick={onBack}>
@@ -53,11 +74,11 @@ export function ScreenMenu({ view, onTapItem, onChooseFile, onBack }: Props) {
   );
 }
 
-function Body({ view, onTapItem, onChooseFile }: Omit<Props, "onBack">) {
+function Body({ view, rows, onTapItem, onChooseFile }: Omit<Props, "onBack"> & { rows: number }) {
   switch (view.kind) {
     case "list": {
       if (view.items.length === 0) return <p {...stylex.props(styles.empty)}>{view.empty ?? "Nothing here."}</p>;
-      const { start, end } = visibleRange(view.cursor, view.items.length, LIST_ROWS);
+      const { start, end } = visibleRange(view.cursor, view.items.length, rows);
       return (
         <ul {...stylex.props(styles.list)} role="listbox">
           {start > 0 && <li {...stylex.props(styles.more, styles.moreTop)}>▲</li>}
@@ -141,10 +162,10 @@ const styles = stylex.create({
     inset: 0,
     display: "grid",
     gridTemplateRows: "auto 1fr auto",
-    backgroundImage: "linear-gradient(180deg, #172453 0%, #0c1431 100%)",
+    backgroundColor: "#000",
     color: "#eef3ff",
     fontFamily: '"Pretendo", system-ui, -apple-system, sans-serif',
-    fontSize: "6.4cqh",
+    fontSize: "4.27cqw",
     lineHeight: 1.15,
     userSelect: "none",
   },
@@ -153,20 +174,21 @@ const styles = stylex.create({
     alignItems: "baseline",
     justifyContent: "space-between",
     gap: "2cqw",
-    paddingBlock: "2.4cqh",
+    paddingBlock: "1.6cqw",
     paddingInline: "3cqw",
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
-    borderBottom: "0.6cqh solid rgba(255, 255, 255, 0.12)",
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: "#fff",
   },
   title: {
     fontWeight: 700,
-    fontSize: "7.6cqh",
+    fontSize: "5.07cqw",
     letterSpacing: "0.04em",
     textTransform: "uppercase",
   },
   status: {
-    color: "#9fb2e8",
-    fontSize: "5.4cqh",
+    color: "#a8a8b0",
+    fontSize: "3.6cqw",
     whiteSpace: "nowrap",
   },
   body: {
@@ -177,7 +199,7 @@ const styles = stylex.create({
   list: {
     listStyle: "none",
     margin: 0,
-    paddingBlock: "1.6cqh",
+    paddingBlock: "1.07cqw",
     paddingInline: 0,
   },
   row: {
@@ -185,7 +207,7 @@ const styles = stylex.create({
     alignItems: "center",
     gap: "1.6cqw",
     width: "100%",
-    height: "11.2cqh",
+    height: "7.47cqw",
     paddingInline: "2.4cqw",
     borderWidth: 0,
     backgroundColor: "transparent",
@@ -195,29 +217,29 @@ const styles = stylex.create({
     cursor: "pointer",
   },
   rowSelected: {
-    backgroundColor: "#f6c945",
-    color: "#14193a",
+    backgroundColor: "#4a4a52",
+    color: "#fff",
   },
   pointer: {
     width: "3cqw",
     flexShrink: 0,
-    fontSize: "5cqh",
+    fontSize: "3.33cqw",
   },
   badge: {
     flexShrink: 0,
     paddingInline: "1cqw",
-    borderRadius: "1cqh",
-    fontSize: "4.6cqh",
+    borderRadius: "0.67cqw",
+    fontSize: "3.07cqw",
     fontWeight: 700,
     color: "#fff",
   },
   swatch: (color: string) => ({
     flexShrink: 0,
-    width: "6cqh",
-    height: "6cqh",
+    width: "4cqw",
+    height: "4cqw",
     borderRadius: "50%",
     backgroundColor: color,
-    boxShadow: "0 0 0 0.5cqh rgba(255, 255, 255, 0.6)",
+    boxShadow: "0 0 0 0.33cqw rgba(255, 255, 255, 0.6)",
   }),
   label: {
     flexGrow: 1,
@@ -228,32 +250,32 @@ const styles = stylex.create({
   },
   where: {
     flexShrink: 0,
-    fontSize: "4.8cqh",
+    fontSize: "3.2cqw",
     opacity: 0.85,
   },
   detail: {
     flexShrink: 0,
-    fontSize: "5cqh",
+    fontSize: "3.33cqw",
     opacity: 0.7,
   },
   more: {
     position: "absolute",
     right: "2cqw",
-    fontSize: "4.4cqh",
-    color: "#9fb2e8",
+    fontSize: "2.93cqw",
+    color: "#a8a8b0",
   },
-  moreTop: { top: "0.4cqh" },
-  moreBottom: { bottom: "0.4cqh" },
+  moreTop: { top: "0.27cqw" },
+  moreBottom: { bottom: "0.27cqw" },
   empty: {
     margin: 0,
-    padding: "6cqh 4cqw",
-    color: "#9fb2e8",
+    padding: "4cqw 4cqw",
+    color: "#a8a8b0",
   },
   center: {
     display: "grid",
     alignContent: "center",
     justifyItems: "center",
-    gap: "5cqh",
+    gap: "3.33cqw",
     height: "100%",
     paddingInline: "6cqw",
     textAlign: "center",
@@ -267,8 +289,8 @@ const styles = stylex.create({
   },
   bar: {
     width: "80%",
-    height: "4.6cqh",
-    borderRadius: "2.3cqh",
+    height: "3.07cqw",
+    borderRadius: "1.53cqw",
     backgroundColor: "rgba(255, 255, 255, 0.15)",
     overflow: "hidden",
   },
@@ -289,23 +311,23 @@ const styles = stylex.create({
     animationTimingFunction: "ease-in-out",
   },
   choose: {
-    paddingBlock: "3cqh",
+    paddingBlock: "2cqw",
     paddingInline: "6cqw",
     borderWidth: 0,
-    borderRadius: "2cqh",
-    backgroundColor: "#f6c945",
-    color: "#14193a",
+    borderRadius: "1.33cqw",
+    backgroundColor: "#4a4a52",
+    color: "#fff",
     font: "inherit",
     fontWeight: 700,
     cursor: "pointer",
   },
   info: {
     display: "grid",
-    gap: "1.2cqh",
+    gap: "0.8cqw",
     margin: 0,
-    paddingBlock: "2.4cqh",
+    paddingBlock: "1.6cqw",
     paddingInline: "3cqw",
-    fontSize: "5.2cqh",
+    fontSize: "3.47cqw",
   },
   infoRow: {
     display: "flex",
@@ -313,7 +335,7 @@ const styles = stylex.create({
     gap: "3cqw",
   },
   infoKey: {
-    color: "#9fb2e8",
+    color: "#a8a8b0",
     whiteSpace: "nowrap",
   },
   infoValue: {
@@ -324,14 +346,16 @@ const styles = stylex.create({
     whiteSpace: "nowrap",
   },
   hints: {
-    paddingBlock: "1.8cqh",
+    paddingBlock: "1.2cqw",
     paddingInline: "3cqw",
     borderWidth: 0,
-    borderTop: "0.6cqh solid rgba(255, 255, 255, 0.12)",
-    backgroundColor: "rgba(0, 0, 0, 0.25)",
-    color: "#9fb2e8",
+    borderTopWidth: 1,
+    borderTopStyle: "solid",
+    borderTopColor: "#fff",
+    backgroundColor: "transparent",
+    color: "#a8a8b0",
     font: "inherit",
-    fontSize: "4.8cqh",
+    fontSize: "3.2cqw",
     textAlign: "left",
     cursor: "pointer",
   },

@@ -1,5 +1,8 @@
 import "server-only";
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { findSession, type SessionAccount } from "./accounts";
+import { SESSION_COOKIE } from "./session";
 import { cleanRomName } from "../library/names";
 import { StorageNotConfiguredError } from "./s3-client";
 
@@ -28,4 +31,17 @@ export function parseSize(raw: unknown, max: number): number | null {
 export async function readJson(request: Request): Promise<Record<string, unknown>> {
   const body: unknown = await request.json().catch(() => null);
   return body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+}
+
+/**
+ * The signed-in account, or the error response to return. The proxy already gates /api;
+ * routes check again (and need the account id to scope every bucket key to it).
+ */
+export async function requireAccount(): Promise<SessionAccount | NextResponse> {
+  try {
+    const session = await findSession((await cookies()).get(SESSION_COOKIE)?.value);
+    return session ?? json({ error: "Not signed in" }, 401);
+  } catch {
+    return json({ error: "Sign-in is unavailable" }, 503);
+  }
 }

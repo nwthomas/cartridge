@@ -12,7 +12,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { RemoteRom } from "../library/catalog";
-import { keyForName, nameForKey, ROM_PREFIX } from "../library/names";
+import { keyForName, nameForKey, romPrefix } from "../library/names";
 import { saveKeyForName } from "../library/saves";
 import { createStorage, type Storage } from "./s3-client";
 
@@ -21,16 +21,17 @@ const URL_TTL_S = 15 * 60;
 let storage: Storage | null = null;
 const getStorage = () => (storage ??= createStorage());
 
-export async function listRoms(): Promise<RemoteRom[]> {
+/** An account's ROMs. Every function here is scoped to one account's folder. */
+export async function listRoms(accountId: string): Promise<RemoteRom[]> {
   const { client, bucket } = getStorage();
   const roms: RemoteRom[] = [];
   let token: string | undefined;
   do {
     const page = await client.send(
-      new ListObjectsV2Command({ Bucket: bucket, Prefix: ROM_PREFIX, ContinuationToken: token }),
+      new ListObjectsV2Command({ Bucket: bucket, Prefix: romPrefix(accountId), ContinuationToken: token }),
     );
     for (const object of page.Contents ?? []) {
-      const name = object.Key ? nameForKey(object.Key) : null;
+      const name = object.Key ? nameForKey(accountId, object.Key) : null;
       if (name) roms.push({ name, size: object.Size ?? 0, uploadedAt: object.LastModified?.toISOString() ?? null });
     }
     token = page.IsTruncated ? page.NextContinuationToken : undefined;
@@ -56,14 +57,16 @@ function presignGet(key: string): Promise<string> {
   return getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: URL_TTL_S });
 }
 
-export const presignRomUpload = (name: string, size: number) => presignPut(keyForName(name), size);
-export const presignRomDownload = (name: string) => presignGet(keyForName(name));
-export const presignSaveUpload = (romName: string, size: number) => presignPut(saveKeyForName(romName), size);
+export const presignRomUpload = (accountId: string, name: string, size: number) =>
+  presignPut(keyForName(accountId, name), size);
+export const presignRomDownload = (accountId: string, name: string) => presignGet(keyForName(accountId, name));
+export const presignSaveUpload = (accountId: string, romName: string, size: number) =>
+  presignPut(saveKeyForName(accountId, romName), size);
 
 /** Permanently removes a ROM. Its save stays, so re-uploading the game keeps progress. */
-export async function deleteRom(name: string): Promise<void> {
+export async function deleteRom(accountId: string, name: string): Promise<void> {
   const { client, bucket } = getStorage();
-  await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: keyForName(name) }));
+  await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: keyForName(accountId, name) }));
 }
 
 export interface RemoteSave {
@@ -73,9 +76,9 @@ export interface RemoteSave {
 }
 
 /** The bucket's copy of a game's save, with a download URL, or null if there's none. */
-export async function findSave(romName: string): Promise<RemoteSave | null> {
+export async function findSave(accountId: string, romName: string): Promise<RemoteSave | null> {
   const { client, bucket } = getStorage();
-  const Key = saveKeyForName(romName);
+  const Key = saveKeyForName(accountId, romName);
   try {
     const head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key }));
     return { etag: head.ETag ?? null, lastModified: head.LastModified?.getTime() ?? 0, url: await presignGet(Key) };

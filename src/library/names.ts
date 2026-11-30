@@ -6,7 +6,21 @@ import type { System } from "../core/types";
 export const MAX_ROM_BYTES = 32 * 1024 * 1024;
 
 /** Every ROM lives under this prefix in the bucket. */
-export const ROM_PREFIX = "roms/";
+const ACCOUNT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * Every account's files live under users/<account id>/ in the bucket. The id comes from
+ * the server-side session (a UUID), never from the request.
+ */
+export function accountPrefix(accountId: string): string {
+  if (!ACCOUNT_ID.test(accountId)) throw new Error("Invalid account id");
+  return `users/${accountId}/`;
+}
+
+/** Where an account's ROMs live. */
+export function romPrefix(accountId: string): string {
+  return `${accountPrefix(accountId)}roms/`;
+}
 
 const EXTENSIONS: Readonly<Record<string, System>> = {
   ".gb": "gb",
@@ -42,14 +56,15 @@ export function cleanRomName(input: string): string | null {
   return stem + ext;
 }
 
-export function keyForName(name: string): string {
-  return ROM_PREFIX + name;
+export function keyForName(accountId: string, name: string): string {
+  return romPrefix(accountId) + name;
 }
 
 /** The ROM name for a bucket key, or null for keys outside the ROM prefix or not ROMs. */
-export function nameForKey(key: string): string | null {
-  if (!key.startsWith(ROM_PREFIX)) return null;
-  const name = key.slice(ROM_PREFIX.length);
+export function nameForKey(accountId: string, key: string): string | null {
+  const prefix = romPrefix(accountId);
+  if (!key.startsWith(prefix)) return null;
+  const name = key.slice(prefix.length);
   return cleanRomName(name) === name ? name : null;
 }
 
