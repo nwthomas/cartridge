@@ -1,4 +1,4 @@
-.PHONY: build check clean compile-db core migrate core-check core-debug dev fmt fmt-check fmt-c fmt-check-c fmt-ts fmt-check-ts help i install lint lint-c lint-ts preview s3-cors test test-roms typecheck
+.PHONY: build check clean compile-db core migrate core-check core-debug default-library dev fmt fmt-check fmt-c fmt-check-c fmt-ts fmt-check-ts help i install lint lint-c lint-ts preview s3-cors test test-roms typecheck
 
 CORE := src/core/wasm/mgba.js
 ENSURE_CORE = @test -f $(CORE) || $(MAKE) core
@@ -46,6 +46,9 @@ fmt-check-ts: ## Check TypeScript formatting with oxfmt
 fmt-ts: ## Format TypeScript (and JSON, HTML, CSS) with oxfmt
 	bun run fmt
 
+default-library: ## Make DIR the library new accounts start with (ROMs + optional Game.gba.sav saves); no DIR lists it
+	bun scripts/default-library.ts $(DIR)
+
 dev: ## Start the Next.js dev server on :3000 (builds the core first if missing)
 	$(ENSURE_CORE)
 	bun run dev
@@ -77,7 +80,7 @@ s3-cors: ## Allow the app's origins to upload/download ROMs in the bucket, e.g. 
 test: ## Run the unit tests with bun test
 	bun run test
 
-test-roms: ## Assemble gamekid's own GB/GBC/GBA input-test ROMs into test-roms/build/ (needs rgbds + llvm)
+test-roms: ## Assemble cartridge's own GB/GBC/GBA input-test ROMs into test-roms/build/ (needs rgbds + llvm)
 	./scripts/build-test-roms.sh
 
 typecheck: ## Type-check the app without emitting

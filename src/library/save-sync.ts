@@ -25,7 +25,7 @@ export async function loadSaveFor(name: string): Promise<{ bytes: Uint8Array | n
       await storeSyncedSave(name, bytes, remote.etag);
       return { bytes: bytes.slice(), needsUpload: false };
     } catch (error) {
-      console.error("gamekid: couldn't download the save, using this device's", error);
+      console.error("cartridge: couldn't download the save, using this device's", error);
     }
   }
   return { bytes: local ? new Uint8Array(local.bytes.slice(0)) : null, needsUpload: local?.dirty ?? false };
@@ -81,7 +81,7 @@ export class SaveSync {
       await writeLocalSave(this.name, bytes);
       if (schedule) this.scheduleUpload(UPLOAD_DELAY_MS);
     } catch (error) {
-      console.error("gamekid: couldn't store the save on this device", error);
+      console.error("cartridge: couldn't store the save on this device", error);
     }
   }
 
@@ -108,7 +108,7 @@ export class SaveSync {
         // The save stays marked dirty and goes up next time. Being offline is expected,
         // so only other failures are reported as errors.
         const offline = error instanceof RemoteError && error.status === 0;
-        (offline ? console.warn : console.error)("gamekid: save upload failed, will retry", error);
+        (offline ? console.warn : console.error)("cartridge: save upload failed, will retry", error);
       } finally {
         this.uploading = null;
         if (this.again) {

@@ -40,9 +40,13 @@ export async function createLoginCode(email: string): Promise<string | "rate-lim
 
 /**
  * Checks a code against the newest unused one for `email`. On success the code is used
- * up, the account is created on first sign-in, and a new session token is returned.
+ * up, the account is created on first sign-in, and a new session token is returned
+ * along with whether this sign-in created the account.
  */
-export async function redeemLoginCode(email: string, code: string): Promise<string | null> {
+export async function redeemLoginCode(
+  email: string,
+  code: string,
+): Promise<{ token: string; accountId: string; created: boolean } | null> {
   const sql = db();
   const [row] = await sql<{ id: string; code_hash: string; attempts: number }[]>`
     select id, code_hash, attempts from login_codes
@@ -59,15 +63,16 @@ export async function redeemLoginCode(email: string, code: string): Promise<stri
     const used =
       await tx`update login_codes set consumed_at = now() where id = ${row.id} and consumed_at is null returning id`;
     if (used.length === 0) return null;
-    const [account] = await tx<{ id: string }[]>`
+    // xmax = 0 only for a freshly inserted row, not one the conflict clause updated.
+    const [account] = await tx<{ id: string; created: boolean }[]>`
       insert into accounts (email, last_login_at) values (${email}, now())
       on conflict (email) do update set last_login_at = now()
-      returning id`;
+      returning id, (xmax = 0) as created`;
     const token = newSessionToken();
     await tx`
       insert into sessions (token_hash, account_id, expires_at)
       values (${hashToken(token)}, ${account.id}, now() + make_interval(secs => ${SESSION_MAX_AGE_S}))`;
-    return token;
+    return { token, accountId: account.id, created: account.created };
   });
 }
 

@@ -4,7 +4,7 @@ import { findSession } from "../../server/accounts";
 import { allowedEmails, SESSION_COOKIE } from "../../server/session";
 import { LoginForm } from "./login-form";
 
-export const metadata = { title: "Log in to Gamekid" };
+export const metadata = { title: "Log in to Cartridge" };
 
 /** Problems an operator must fix before anyone can sign in (shown on the page). */
 function setupProblem(): string | null {

@@ -44,7 +44,7 @@ cmake --build "$BUILD" --target mgba
 # mGBA's version.c reads the submodule's git state, which differs in CI's shallow checkout.
 # Build it from the pinned commit instead so every checkout produces the same bytes.
 MGBA_COMMIT="$(git -C "$ROOT" rev-parse HEAD:vendor/mgba)"
-cat >"$BUILD/gamekid-version.c" <<EOF
+cat >"$BUILD/cartridge-version.c" <<EOF
 #include <mgba/core/version.h>
 
 MGBA_EXPORT const char* const gitCommit = "$MGBA_COMMIT";
@@ -68,7 +68,7 @@ EXPORTS+=']'
 
 emcc "${OPT[@]}" \
   -I"$MGBA/include" -D_GNU_SOURCE "${LIB_DEFINES[@]}" \
-  "$ROOT/native/glue.c" "$BUILD/gamekid-version.c" "$BUILD/libmgba.a" \
+  "$ROOT/native/glue.c" "$BUILD/cartridge-version.c" "$BUILD/libmgba.a" \
   -o "$OUT/mgba.js" \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createMgba \
   -sENVIRONMENT=web,worker \

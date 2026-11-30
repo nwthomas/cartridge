@@ -1,4 +1,4 @@
-; gamekid input/render test ROM for Game Boy (DMG) and Game Boy Color.
+; cartridge input/render test ROM for Game Boy (DMG) and Game Boy Color.
 ; Draws a checkerboard. Holding buttons changes the colours:
 ;   DMG: BGP = $E4 XOR joypad-byte   CGB: palette colour 0 = ~joypad-byte
 ; Pressing A plays a short beep on square channel 1 (tests the audio path) and adds 1

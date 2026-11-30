@@ -1,8 +1,8 @@
 // Lets the browser upload and download ROMs straight to/from the bucket (the app hands it
 // presigned URLs). Run once per bucket, listing every origin the app is served from:
 //
-//   bun scripts/s3-cors.ts https://gamekid.example.com http://localhost:3000
-//   make s3-cors ORIGINS="https://gamekid.example.com http://localhost:3000"
+//   bun scripts/s3-cors.ts https://cartridge.example.com http://localhost:3000
+//   make s3-cors ORIGINS="https://cartridge.example.com http://localhost:3000"
 //
 // Reads the S3_* variables from .env / the environment (bun loads .env automatically).
 import { GetBucketCorsCommand, PutBucketCorsCommand } from "@aws-sdk/client-s3";
@@ -13,7 +13,7 @@ const origins = process.argv
   .flatMap((arg) => arg.split(/[\s,]+/))
   .filter(Boolean);
 if (origins.length === 0) {
-  console.error("usage: bun scripts/s3-cors.ts <origin> [origin...]  (e.g. https://gamekid.example.com)");
+  console.error("usage: bun scripts/s3-cors.ts <origin> [origin...]  (e.g. https://cartridge.example.com)");
   process.exit(1);
 }
 for (const origin of origins) {

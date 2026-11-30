@@ -1,4 +1,4 @@
-export const PROCESSOR_NAME = "gamekid-audio";
+export const PROCESSOR_NAME = "cartridge-audio";
 
 export interface ProcessorOptions {
   audio: SharedArrayBuffer;

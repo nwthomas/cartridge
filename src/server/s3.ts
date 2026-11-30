@@ -4,6 +4,7 @@
 // app's origins: `make s3-cors`.
 import "server-only";
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -12,7 +13,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { RemoteRom } from "../library/catalog";
-import { keyForName, nameForKey, romPrefix } from "../library/names";
+import { accountPrefix, DEFAULT_LIBRARY_PREFIX, keyForName, nameForKey, romPrefix } from "../library/names";
 import { saveKeyForName } from "../library/saves";
 import { createStorage, type Storage } from "./s3-client";
 
@@ -86,4 +87,36 @@ export async function findSave(accountId: string, romName: string): Promise<Remo
     if ((error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 404) return null;
     throw error;
   }
+}
+
+/**
+ * Copies the default library into a new account's folder. The copies are the account's
+ * own, so deleting or replacing them never touches the default. Server-side copies: the
+ * bytes never pass through this server.
+ */
+export async function seedDefaultLibrary(accountId: string): Promise<number> {
+  const { client, bucket } = getStorage();
+  const target = accountPrefix(accountId);
+  let copied = 0;
+  let token: string | undefined;
+  do {
+    const page = await client.send(
+      new ListObjectsV2Command({ Bucket: bucket, Prefix: DEFAULT_LIBRARY_PREFIX, ContinuationToken: token }),
+    );
+    const keys = (page.Contents ?? []).map((object) => object.Key).filter((key) => key && !key.endsWith("/"));
+    await Promise.all(
+      keys.map((key) =>
+        client.send(
+          new CopyObjectCommand({
+            Bucket: bucket,
+            CopySource: `${bucket}/${encodeURIComponent(key!).replaceAll("%2F", "/")}`,
+            Key: target + key!.slice(DEFAULT_LIBRARY_PREFIX.length),
+          }),
+        ),
+      ),
+    );
+    copied += keys.length;
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+  return copied;
 }

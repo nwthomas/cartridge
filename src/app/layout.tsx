@@ -5,7 +5,7 @@ import "./globals.css";
 // Private site: no indexing, following, caching or previews (robots.txt and the
 // X-Robots-Tag header in next.config.ts say the same).
 export const metadata: Metadata = {
-  title: "Gamekid",
+  title: "Cartridge",
   description: "A pocket handheld for my own Game Boy, Game Boy Color and Game Boy Advance ROMs.",
   robots: {
     index: false,
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
     icon: [{ url: "/favicon.svg", type: "image/svg+xml" }],
     apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
   },
-  appleWebApp: { capable: true, title: "Gamekid", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Cartridge", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {

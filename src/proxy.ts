@@ -15,7 +15,7 @@ export async function proxy(request: NextRequest) {
     signedIn = (await findSession(request.cookies.get(SESSION_COOKIE)?.value)) !== null;
   } catch (error) {
     // No database (or it's down): fail closed. The login page explains what's missing.
-    console.error("gamekid: session check failed", error);
+    console.error("cartridge: session check failed", error);
     if (api) return NextResponse.json({ error: "Sign-in is unavailable" }, { status: 503, headers: noStore });
   }
   if (signedIn) return NextResponse.next();

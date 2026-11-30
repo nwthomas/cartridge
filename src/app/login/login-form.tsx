@@ -24,12 +24,12 @@ export function LoginForm({ next, setupProblem }: Props) {
     <div {...stylex.props(styles.page)}>
       <header {...stylex.props(styles.brand)}>
         <img src="/favicon.svg" alt="" width={16} height={16} />
-        <span>Gamekid</span>
+        <span>Cartridge</span>
       </header>
 
       <main {...stylex.props(styles.main)}>
         <form action={action} {...stylex.props(styles.form)}>
-          <h1 {...stylex.props(styles.title)}>{codeStep ? "Check your email" : "Log in to Gamekid"}</h1>
+          <h1 {...stylex.props(styles.title)}>{codeStep ? "Check your email" : "Log in to Cartridge"}</h1>
           {codeStep && (
             <p {...stylex.props(styles.lede)}>
               If {state.email} can sign in, a 6-digit code is on its way. It expires in 10 minutes.

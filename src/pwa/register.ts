@@ -17,6 +17,6 @@ export async function registerServiceWorker(extraUrls: () => Promise<string[]> =
     const urls = [location.href, ...sameOriginResources(), ...(await extraUrls())];
     registration.active?.postMessage({ type: "cache-urls", urls: [...new Set(urls)] });
   } catch (error) {
-    console.error("gamekid: service worker registration failed", error);
+    console.error("cartridge: service worker registration failed", error);
   }
 }

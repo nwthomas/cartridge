@@ -17,6 +17,13 @@ export function accountPrefix(accountId: string): string {
   return `users/${accountId}/`;
 }
 
+/**
+ * The library every new account starts with (copied in on first sign-in). It sits outside
+ * users/, so no account can reach it through the API; its layout mirrors an account's
+ * folder (roms/, saves/). Managed with `make default-library`.
+ */
+export const DEFAULT_LIBRARY_PREFIX = "default-library/";
+
 /** Where an account's ROMs live. */
 export function romPrefix(accountId: string): string {
   return `${accountPrefix(accountId)}roms/`;

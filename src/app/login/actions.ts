@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createLoginCode, redeemLoginCode } from "../../server/accounts";
 import { sendLoginCode } from "../../server/email";
+import { seedDefaultLibrary } from "../../server/s3";
 import { AttemptLimiter } from "../../server/rate-limit";
 import { allowedEmails, normalizeCode, normalizeEmail, SESSION_COOKIE, SESSION_MAX_AGE_S } from "../../server/session";
 
@@ -39,18 +40,26 @@ export async function login(previous: LoginState, form: FormData): Promise<Login
     if (wait > 0) return { step: "code", email, error: `Too many tries. Wait ${minutes(wait)} min.` };
     if (!email || !code) return { step: "code", email, error: "Enter the 6-digit code from the email." };
 
-    let token: string | null;
+    let redeemed: Awaited<ReturnType<typeof redeemLoginCode>>;
     try {
-      token = await redeemLoginCode(email, code);
+      redeemed = await redeemLoginCode(email, code);
     } catch (error) {
       return { step: "code", email, error: message(error) };
     }
-    if (!token) {
+    if (!redeemed) {
       guesses.fail(ip);
       return { step: "code", email, error: "That code didn't work. Check the email and try again." };
     }
     guesses.succeed(ip);
-    (await cookies()).set(SESSION_COOKIE, token, {
+    if (redeemed.created) {
+      // A failed copy shouldn't block sign-in: the account just starts empty.
+      try {
+        await seedDefaultLibrary(redeemed.accountId);
+      } catch (error) {
+        console.error("Couldn't copy the default library for a new account", error);
+      }
+    }
+    (await cookies()).set(SESSION_COOKIE, redeemed.token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",

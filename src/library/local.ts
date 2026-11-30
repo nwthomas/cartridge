@@ -5,7 +5,7 @@ import type { LocalRom } from "./catalog";
 import type { LocalSaveInfo } from "./saves";
 
 const DB_VERSION = 2;
-const ACCOUNT_KEY = "gamekid.account";
+const ACCOUNT_KEY = "cartridge.account";
 const META = "roms";
 const DATA = "romData";
 const SAVES = "saves";
@@ -48,7 +48,7 @@ function openDb(): Promise<IDBDatabase> {
   dbPromise ??= new Promise((resolve, reject) => {
     void currentAccount().then((accountId) => {
       if (!accountId) return reject(new Error("Not signed in on this device. Connect and sign in first."));
-      openAccountDb(`gamekid:${accountId}`, resolve, reject);
+      openAccountDb(`cartridge:${accountId}`, resolve, reject);
     });
   });
   // A failed open (e.g. not signed in yet) shouldn't stick: try again next time.

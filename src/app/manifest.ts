@@ -3,8 +3,8 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "Gamekid",
-    short_name: "Gamekid",
+    name: "Cartridge",
+    short_name: "Cartridge",
     description: "A pocket handheld for my own Game Boy, Game Boy Color and Game Boy Advance ROMs.",
     start_url: "/",
     scope: "/",

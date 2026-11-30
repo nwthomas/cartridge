@@ -1,4 +1,4 @@
-@ gamekid input/render test ROM for Game Boy Advance.
+@ cartridge input/render test ROM for Game Boy Advance.
 @ Mode 3 bitmap: horizontal bands 8 px tall, alternating navy and a "key colour".
 @ The key colour is white with nothing held and changes per button (A..L, 10 bits).
 @

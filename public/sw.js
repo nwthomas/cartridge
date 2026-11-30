@@ -1,4 +1,4 @@
-// Gamekid service worker: makes the installed app start and play offline.
+// Cartridge service worker: makes the installed app start and play offline.
 //
 // - Pages: network first, falling back to the cached copy offline.
 // - /_next/static/*, icons: cache first (Next fingerprints these, so they never change).
@@ -9,7 +9,7 @@
 // Every response served from here gets COOP/COEP added: without them a cached page
 // isn't cross-origin isolated, and SharedArrayBuffer (the emulator) stops working.
 
-const CACHE = "gamekid-v1";
+const CACHE = "cartridge-v1";
 const SHELL = [
   "/",
   "/audio-worklet.js",

@@ -27,7 +27,7 @@ export const SHELL_COLOR_IDS = Object.keys(SHELL_COLORS) as ShellColorId[];
 
 export const DEFAULT_SHELL: ShellColorId = "grape";
 
-const STORAGE_KEY = "gamekid.shell";
+const STORAGE_KEY = "cartridge.shell";
 
 export function loadShellColor(): ShellColorId {
   try {

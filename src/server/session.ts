@@ -2,7 +2,7 @@
 // and no server-only import, so the proxy and unit tests can use them.
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
-export const SESSION_COOKIE = "gamekid_session";
+export const SESSION_COOKIE = "cartridge_session";
 /** ~400 days, the longest browsers keep a cookie. */
 export const SESSION_MAX_AGE_S = 400 * 24 * 60 * 60;
 

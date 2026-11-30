@@ -95,7 +95,7 @@ export function App() {
         // StrictMode (dev) mounts twice: the first instance is already unmounted.
         if (disposed) return emu.dispose();
         setEmulator(emu);
-        if (process.env.NODE_ENV === "development") Object.assign(globalThis, { __gamekid: emu });
+        if (process.env.NODE_ENV === "development") Object.assign(globalThis, { __cartridge: emu });
         void registerServiceWorker(() => emu.loadedUrls());
         void requestPersistentStorage().then(setPersisted);
       },
@@ -117,7 +117,7 @@ export function App() {
       // Show what's on the device right away; the bucket may be slow or unreachable.
       setLibrary((lib) => ({ ...lib, entries: mergeCatalog(null, local) }));
     } catch (error) {
-      console.error("gamekid: couldn't read downloaded ROMs", error);
+      console.error("cartridge: couldn't read downloaded ROMs", error);
     }
     try {
       setLibrary({ entries: mergeCatalog(await fetchRemoteRoms(), local), loading: false, remoteError: null });
@@ -200,7 +200,7 @@ export function App() {
       try {
         const stored = await uploadRom(file, setProgress);
         await saveLocalRom(stored, new Uint8Array(await file.arrayBuffer())).catch((error: unknown) =>
-          console.error("gamekid: uploaded, but couldn't keep a local copy", error),
+          console.error("cartridge: uploaded, but couldn't keep a local copy", error),
         );
         await refreshLibrary();
         show({
@@ -224,7 +224,7 @@ export function App() {
         show({ kind: "games" }, Math.max(index, 0));
       };
       if (action === "remove-download") {
-        await deleteLocalRom(entry.name).catch((error: unknown) => console.error("gamekid: remove failed", error));
+        await deleteLocalRom(entry.name).catch((error: unknown) => console.error("cartridge: remove failed", error));
         await refreshLibrary();
         return toGame();
       }

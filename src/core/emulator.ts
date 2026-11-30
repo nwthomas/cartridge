@@ -112,7 +112,7 @@ export class Emulator {
       if (session && session.type !== "playback") session.type = "playback";
       this.attaching ??= this.attachAudio(context);
     } catch (error) {
-      console.error("gamekid: no AudioContext, running without sound", error);
+      console.error("cartridge: no AudioContext, running without sound", error);
     }
   }
 
@@ -192,7 +192,7 @@ export class Emulator {
       });
       await this.syncAudio();
     } catch (error) {
-      console.error("gamekid: audio output failed, running without sound", error);
+      console.error("cartridge: audio output failed, running without sound", error);
     }
   }
 

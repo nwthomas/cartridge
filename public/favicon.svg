@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="50 50 1100 1100">
-  <!-- gamekid icon: transparent background, square viewBox centred on the device -->
+  <!-- cartridge icon: transparent background, square viewBox centred on the device -->
   <path fill="#bbbbbb" d="M250 50H950V975A175 175 0 0 1 775 1150H250Z"/>
   <path fill="#465a67" d="M325 150H875V500A75 75 0 0 1 800 575H325Z"/>
   <rect fill="#9c9e28" x="425" y="200" width="350" height="325"/>

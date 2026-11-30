@@ -13,7 +13,7 @@ export function json(body: unknown, status = 200): NextResponse {
 /** Turns a storage failure into a JSON error the on-screen menu can show. */
 export function storageError(error: unknown): NextResponse {
   if (error instanceof StorageNotConfiguredError) return json({ error: error.message }, 503);
-  console.error("gamekid: storage request failed", error);
+  console.error("cartridge: storage request failed", error);
   return json({ error: `Storage request failed (${error instanceof Error ? error.name : "unknown error"})` }, 502);
 }
 
