@@ -138,7 +138,8 @@ export class AudioRing {
     if (n < left.length) {
       left.fill(0, n);
       right.fill(0, n);
-      if (n > 0 || write !== 0) Atomics.add(this.header, A_UNDERRUNS, 1);
+      // Counted when the audio runs out mid-block: once per stall, never for silence while paused.
+      if (n > 0) Atomics.add(this.header, A_UNDERRUNS, 1);
     }
     Atomics.store(this.header, A_READ, (read + n) | 0);
     return n;

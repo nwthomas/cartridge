@@ -65,6 +65,17 @@ describe("AudioRing", () => {
     expect(ring.underruns).toBe(0);
   });
 
+  test("counts a stall once, and silence after a clear (paused) not at all", () => {
+    const ring = AudioRing.create(8);
+    ring.write(frames(2), 2);
+    for (let i = 0; i < 3; i++) ring.read(new Float32Array(4), new Float32Array(4));
+    expect(ring.underruns).toBe(1);
+    ring.write(frames(3), 3);
+    ring.clear();
+    for (let i = 0; i < 3; i++) ring.read(new Float32Array(4), new Float32Array(4));
+    expect(ring.underruns).toBe(1);
+  });
+
   test("clear drops buffered audio, applied by the reader", () => {
     const ring = AudioRing.create(8);
     ring.write(frames(5), 5);
