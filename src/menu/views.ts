@@ -35,7 +35,7 @@ export function menuView({ screen, cursor }: MenuState, ctx: ViewContext): MenuV
     case "games": {
       const onDevice = library.entries.filter((e) => e.local).length;
       const status = library.loading
-        ? "loading…"
+        ? "loading"
         : library.remoteError
           ? `${ctx.online ? "cloud unavailable" : "offline"} · ${onDevice} downloaded`
           : `${library.entries.length} games · ${onDevice} downloaded`;
@@ -43,6 +43,7 @@ export function menuView({ screen, cursor }: MenuState, ctx: ViewContext): MenuV
         kind: "list",
         title: "Library",
         status,
+        busy: library.loading,
         items: library.entries.map((entry) => ({
           label: entry.title,
           badge: entry.system.toUpperCase() as "GB" | "GBC" | "GBA",
