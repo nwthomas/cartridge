@@ -6,8 +6,8 @@ Play Game Boy, Game Boy Color, and Game Boy Advance games on the go with full br
   <tr>
     <td><img src="assets/grape.png" alt="Grape Shell" width="200"></td>
     <td><img src="assets/kiwi.png" alt="Kiwi Shell" width="200"></td>
-    <td><img src="assets/berry.png" alt="Berry Shell" width="200"></td>
     <td><img src="assets/dandelion.png" alt="Dandelion Shell" width="200"></td>
+    <td><img src="assets/berry.png" alt="Berry Shell" width="200"></td>
   </tr>
 </table>
 

@@ -19,6 +19,8 @@ export class Emulator {
   private context: AudioContext | null = null;
   private audioAttached = false;
   private attaching: Promise<void> | null = null;
+  /** The context a gesture has started at least once. */
+  private unlocked: AudioContext | null = null;
   private poweredOn = false;
   version = "";
 
@@ -58,8 +60,18 @@ export class Emulator {
   dispose(): void {
     this.poweredOn = false;
     this.thread.terminate();
+    this.releaseAudio();
+  }
+
+  /** Closes the audio output and drops the OS media session, so the phone's media
+   * card goes away. The next gesture's unlockAudio() builds a fresh context. */
+  releaseAudio(): void {
     void this.context?.close().catch(() => {});
     this.context = null;
+    this.unlocked = null;
+    this.attaching = null;
+    this.audioAttached = false;
+    setAudioSession("auto");
   }
 
   private get sampleRate(): number | null {
@@ -83,16 +95,22 @@ export class Emulator {
   unlockAudio(): void {
     try {
       // iOS can close the context while the phone sleeps.
-      if (this.context?.state === "closed") {
-        this.context = null;
-        this.attaching = null;
-        this.audioAttached = false;
-      }
+      if (this.context?.state === "closed") this.releaseAudio();
       const context = (this.context ??= new AudioContext({ latencyHint: "interactive" }));
-      if (context.state !== "running") context.resume().catch(() => {});
+      // A context only runs while a game does: the OS treats a running one as media
+      // playing. The first gesture still starts it once, since iOS only lets a context
+      // start inside a gesture; after that, powerOn() can resume it from anywhere.
+      if (context.state !== "running" && (this.poweredOn || this.unlocked !== context)) {
+        context
+          .resume()
+          .then(() => {
+            this.unlocked = context;
+            if (!this.poweredOn && context === this.context) return context.suspend();
+          })
+          .catch(() => {});
+      }
       // iOS: play through the silent switch, like a game would.
-      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
-      if (session && session.type !== "playback") session.type = "playback";
+      if (this.poweredOn) setAudioSession("playback");
       this.attaching ??= this.attachAudio(context);
     } catch (error) {
       console.error("cartridge: no AudioContext, running without sound", error);
@@ -100,8 +118,8 @@ export class Emulator {
   }
 
   async powerOn(): Promise<void> {
-    this.unlockAudio();
     this.poweredOn = true;
+    this.unlockAudio();
     await this.worker.setRunning(true);
     await this.syncAudio();
   }
@@ -109,20 +127,28 @@ export class Emulator {
   async powerOff(): Promise<void> {
     this.poweredOn = false;
     await this.worker.setRunning(false);
+    if (!this.poweredOn) await this.silence();
   }
 
   async setPageVisible(visible: boolean): Promise<void> {
-    if (!this.poweredOn) return;
-    if (visible) {
+    if (!visible) {
+      if (this.poweredOn) await this.worker.setRunning(false);
+      await this.silence();
+    } else if (this.poweredOn) {
+      setAudioSession("playback");
       // Outside a gesture resume() can stay pending (iOS): run on the wall clock until
       // the statechange listener moves back to the audio clock.
       this.context?.resume().catch(() => {});
       await this.syncAudio();
       await this.worker.setRunning(true);
-    } else {
-      await this.worker.setRunning(false);
-      await this.context?.suspend();
     }
+  }
+
+  /** Stops the audio output and drops the OS media session: the OS shows any running
+   * context as media playing, even one outputting silence. */
+  private async silence(): Promise<void> {
+    setAudioSession("auto");
+    await this.context?.suspend().catch(() => {});
   }
 
   loadedUrls(): Promise<string[]> {
@@ -169,4 +195,13 @@ export class Emulator {
   private async syncAudio(): Promise<void> {
     await this.worker.setAudio(this.sampleRate);
   }
+}
+
+type AudioSessionType = "auto" | "playback";
+
+/** iOS's audio session: "playback" plays through the silent switch and puts the page
+ * in the OS media controls; "auto" takes it back out. */
+function setAudioSession(type: AudioSessionType): void {
+  const session = (globalThis.navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  if (session && session.type !== type) session.type = type;
 }

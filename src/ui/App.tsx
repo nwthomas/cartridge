@@ -295,7 +295,11 @@ export function App() {
       // iOS may never wake a backgrounded app.
       if (!visible) void session?.flushSave();
     };
-    const onPageHide = () => void session?.flushSave();
+    const onPageHide = () => {
+      void session?.flushSave();
+      // The page may live on in the back/forward cache: let go of the phone's media card.
+      emulator?.releaseAudio();
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener("pointerup", unlock, true);
     window.addEventListener("click", unlock, true);
