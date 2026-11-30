@@ -1,10 +1,13 @@
 // No server-only import here or in db.ts/session.ts: the proxy uses findSession.
+import type postgres from "postgres";
 import { db } from "./db";
 import {
   allowedEmails,
   CODE_MAX_ATTEMPTS,
   CODE_TTL_MINUTES,
+  CODES_PER_DAY,
   CODES_PER_WINDOW,
+  FAILURES_PER_DAY,
   hashLoginCode,
   hashToken,
   newLoginCode,
@@ -18,37 +21,53 @@ export interface SessionAccount {
   email: string;
 }
 
-export async function createLoginCode(email: string): Promise<string | "rate-limited"> {
-  const sql = db();
-  await sql`delete from login_codes where expires_at < now() - interval '1 day'`;
-  const [{ count }] = await sql<{ count: number }[]>`
-    select count(*)::int as count from login_codes
-    where email = ${email} and created_at > now() - make_interval(mins => ${CODE_TTL_MINUTES})`;
-  if (count >= CODES_PER_WINDOW) return "rate-limited";
+// Parallel requests for one email take turns, so none can slip past the limits.
+const lockEmail = (tx: postgres.TransactionSql, email: string) =>
+  tx`select pg_advisory_xact_lock(hashtextextended(${`login:${email}`}, 0))`;
 
-  const code = newLoginCode();
-  await sql`
-    insert into login_codes (email, code_hash, expires_at)
-    values (${email}, ${hashLoginCode(email, code)}, now() + make_interval(mins => ${CODE_TTL_MINUTES}))`;
-  return code;
+async function usage(tx: postgres.TransactionSql, email: string) {
+  const [row] = await tx<{ recent: number; today: number; failures: number }[]>`
+    select
+      count(*) filter (where created_at > now() - make_interval(mins => ${CODE_TTL_MINUTES}))::int as recent,
+      count(*)::int as today,
+      coalesce(sum(attempts), 0)::int as failures
+    from login_codes
+    where email = ${email} and created_at > now() - interval '1 day'`;
+  return row;
+}
+
+export async function createLoginCode(email: string): Promise<string | "rate-limited"> {
+  return db().begin(async (tx) => {
+    await lockEmail(tx, email);
+    await tx`delete from login_codes where expires_at < now() - interval '1 day'`;
+    const { recent, today, failures } = await usage(tx, email);
+    if (recent >= CODES_PER_WINDOW || today >= CODES_PER_DAY || failures >= FAILURES_PER_DAY) return "rate-limited";
+
+    const code = newLoginCode();
+    await tx`
+      insert into login_codes (email, code_hash, expires_at)
+      values (${email}, ${hashLoginCode(email, code)}, now() + make_interval(mins => ${CODE_TTL_MINUTES}))`;
+    return code;
+  });
 }
 
 export async function redeemLoginCode(
   email: string,
   code: string,
 ): Promise<{ token: string; accountId: string; created: boolean } | null> {
-  const sql = db();
-  const [row] = await sql<{ id: string; code_hash: string; attempts: number }[]>`
-    select id, code_hash, attempts from login_codes
-    where email = ${email} and consumed_at is null and expires_at > now()
-    order by created_at desc limit 1`;
-  if (!row || row.attempts >= CODE_MAX_ATTEMPTS) return null;
-  if (!safeEqual(row.code_hash, hashLoginCode(email, code))) {
-    await sql`update login_codes set attempts = attempts + 1 where id = ${row.id}`;
-    return null;
-  }
+  return db().begin(async (tx) => {
+    await lockEmail(tx, email);
+    if ((await usage(tx, email)).failures >= FAILURES_PER_DAY) return null;
+    const [row] = await tx<{ id: string; code_hash: string; attempts: number }[]>`
+      select id, code_hash, attempts from login_codes
+      where email = ${email} and consumed_at is null and expires_at > now()
+      order by created_at desc limit 1`;
+    if (!row || row.attempts >= CODE_MAX_ATTEMPTS) return null;
+    if (!safeEqual(row.code_hash, hashLoginCode(email, code))) {
+      await tx`update login_codes set attempts = attempts + 1 where id = ${row.id}`;
+      return null;
+    }
 
-  return sql.begin(async (tx) => {
     // Guards against the same code being redeemed twice at once.
     const used =
       await tx`update login_codes set consumed_at = now() where id = ${row.id} and consumed_at is null returning id`;

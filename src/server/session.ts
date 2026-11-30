@@ -6,6 +6,8 @@ export const SESSION_MAX_AGE_S = 400 * 24 * 60 * 60;
 export const CODE_TTL_MINUTES = 10;
 export const CODE_MAX_ATTEMPTS = 5;
 export const CODES_PER_WINDOW = 3;
+export const CODES_PER_DAY = 10;
+export const FAILURES_PER_DAY = 10;
 
 export function normalizeEmail(input: unknown): string | null {
   if (typeof input !== "string") return null;
@@ -44,8 +46,14 @@ export function normalizeCode(input: unknown): string | null {
   return code.length === 6 ? code : null;
 }
 
+const REDIRECT_BASE = "http://cartridge.invalid";
+
+/** Parses like a browser, which reads /\evil.com as //evil.com. */
 export function safeRedirectPath(value: unknown): string {
-  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : "/";
+  const url = typeof value === "string" && value.startsWith("/") ? URL.parse(value, REDIRECT_BASE) : null;
+  if (url?.origin !== REDIRECT_BASE) return "/";
+  const path = url.pathname + url.search + url.hash;
+  return path.startsWith("//") ? "/" : path;
 }
 
 export function safeEqual(a: string, b: string): boolean {

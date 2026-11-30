@@ -2,10 +2,11 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { createLoginCode, redeemLoginCode } from "../../server/accounts";
 import { sendLoginCode } from "../../server/email";
+import { clearLimit, consumeLimit, GUESS_LIMIT, SEND_LIMIT } from "../../server/rate-limit";
 import { seedDefaultLibrary } from "../../server/s3";
-import { AttemptLimiter } from "../../server/rate-limit";
 import {
   allowedEmails,
   normalizeCode,
@@ -14,7 +15,6 @@ import {
   SESSION_COOKIE,
   SESSION_MAX_AGE_S,
 } from "../../server/session";
-import { errorMessage } from "../../errors";
 
 export interface LoginState {
   step: "email" | "code";
@@ -22,8 +22,7 @@ export interface LoginState {
   error: string | null;
 }
 
-const sends = new AttemptLimiter();
-const guesses = new AttemptLimiter();
+const UNAVAILABLE = "Sign-in is unavailable. Try again in a moment.";
 
 const minutes = (ms: number) => Math.max(1, Math.ceil(ms / 60_000));
 
@@ -36,21 +35,19 @@ export async function login(previous: LoginState, form: FormData): Promise<Login
   if (intent === "verify") {
     const email = normalizeEmail(form.get("email")) ?? "";
     const code = normalizeCode(form.get("code"));
-    const wait = guesses.retryAfter(ip);
-    if (wait > 0) return { step: "code", email, error: `Too many tries. Wait ${minutes(wait)} min.` };
     if (!email || !code) return { step: "code", email, error: "Enter the 6-digit code from the email." };
 
     let redeemed: Awaited<ReturnType<typeof redeemLoginCode>>;
     try {
+      const wait = await consumeLimit(GUESS_LIMIT, ip);
+      if (wait > 0) return { step: "code", email, error: `Too many tries. Wait ${minutes(wait)} min.` };
       redeemed = await redeemLoginCode(email, code);
     } catch (error) {
-      return { step: "code", email, error: errorMessage(error) };
+      console.error("cartridge: sign-in check failed", error);
+      return { step: "code", email, error: UNAVAILABLE };
     }
-    if (!redeemed) {
-      guesses.record(ip);
-      return { step: "code", email, error: "That code didn't work. Check the email and try again." };
-    }
-    guesses.reset(ip);
+    if (!redeemed) return { step: "code", email, error: "That code didn't work. Check the email and try again." };
+    await clearLimit(GUESS_LIMIT, ip).catch(() => {});
     if (redeemed.created) {
       try {
         await seedDefaultLibrary(redeemed.accountId);
@@ -71,21 +68,24 @@ export async function login(previous: LoginState, form: FormData): Promise<Login
   const raw = String(form.get("email") ?? "");
   const email = normalizeEmail(raw);
   if (!email) return { step: "email", email: raw, error: "Enter a valid email address." };
-  const wait = sends.retryAfter(ip);
-  if (wait > 0) return { step: "email", email, error: `Too many requests. Wait ${minutes(wait)} min.` };
-  sends.record(ip);
+  try {
+    const wait = await consumeLimit(SEND_LIMIT, ip);
+    if (wait > 0) return { step: "email", email, error: `Too many requests. Wait ${minutes(wait)} min.` };
+  } catch (error) {
+    console.error("cartridge: sign-in check failed", error);
+    return { step: "email", email, error: UNAVAILABLE };
+  }
 
   // Same answer either way, so the page doesn't reveal who can sign in.
   if (allowedEmails().has(email)) {
-    try {
-      const code = await createLoginCode(email);
-      if (code === "rate-limited") {
-        return { step: "email", email, error: "Too many codes sent to this address. Wait a few minutes." };
+    after(async () => {
+      try {
+        const code = await createLoginCode(email);
+        if (code !== "rate-limited") await sendLoginCode(email, code);
+      } catch (error) {
+        console.error("cartridge: couldn't send a sign-in code", error);
       }
-      await sendLoginCode(email, code);
-    } catch (error) {
-      return { step: "email", email, error: errorMessage(error) };
-    }
+    });
   }
   return { step: "code", email, error: null };
 }

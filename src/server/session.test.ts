@@ -8,6 +8,7 @@ import {
   normalizeCode,
   normalizeEmail,
   safeEqual,
+  safeRedirectPath,
 } from "./session";
 
 describe("emails", () => {
@@ -54,4 +55,29 @@ test("safeEqual compares exactly", () => {
   expect(safeEqual("abc", "abc")).toBe(true);
   expect(safeEqual("abc", "abd")).toBe(false);
   expect(safeEqual("abc", "abcd")).toBe(false);
+});
+
+describe("safeRedirectPath", () => {
+  test("keeps same-origin paths", () => {
+    expect(safeRedirectPath("/")).toBe("/");
+    expect(safeRedirectPath("/play?game=a.gba#x")).toBe("/play?game=a.gba#x");
+  });
+
+  test("rejects paths a browser would send to another host", () => {
+    for (const value of [
+      "//evil.com",
+      "/\\evil.com",
+      "/\\/evil.com",
+      "/\t/evil.com",
+      "/\n/evil.com",
+      "/.//evil.com",
+      "https://evil.com",
+      "evil.com",
+      "",
+      null,
+      42,
+    ]) {
+      expect(safeRedirectPath(value)).toBe("/");
+    }
+  });
 });
