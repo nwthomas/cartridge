@@ -80,9 +80,8 @@ compile_commands.json
 
 # --- ROMs and saves -------------------------------------------------------------
 
-# My own ROMs and saves stay local; test ROMs are rebuilt with `make test-roms`
+# My own ROMs and saves stay local
 /roms/
-/test-roms/build/
 *.gb
 *.gbc
 *.gba

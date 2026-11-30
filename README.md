@@ -36,7 +36,7 @@ make dev
 ## Development
 
 `make help` lists every command. `make check` runs what CI runs: formatting, lint, type
-check and tests.
+check, tests and a production build.
 
 The compiled core in `src/core/wasm/` is committed, so the app builds without
 Emscripten. After changing `native/` or the mGBA submodule, rebuild it with `make core`

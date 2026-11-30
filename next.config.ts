@@ -1,12 +1,5 @@
 import type { NextConfig } from "next";
 
-// COOP/COEP: SharedArrayBuffer (shared with the emulator worker) needs cross-origin isolation.
-const everyResponse = [
-  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
-  { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
-  { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive, nosnippet, noimageindex" },
-];
-
 const config: NextConfig = {
   reactStrictMode: true,
   // `make typecheck` runs TypeScript 7, whose JS API Next's built-in check can't use.
@@ -17,7 +10,15 @@ const config: NextConfig = {
   },
   async headers() {
     return [
-      { source: "/:path*", headers: everyResponse },
+      {
+        source: "/:path*",
+        headers: [
+          // COOP/COEP: SharedArrayBuffer (shared with the emulator worker) needs cross-origin isolation.
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive, nosnippet, noimageindex" },
+        ],
+      },
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
       { source: "/audio-worklet.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
     ];
