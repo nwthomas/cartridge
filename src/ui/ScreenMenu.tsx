@@ -244,7 +244,8 @@ const styles = stylex.create({
     gap: "1.6cqw",
     width: "100%",
     height: "7.47cqw",
-    paddingInline: "2.4cqw",
+    // Same inset as the header, so the ▶ lines up with the title.
+    paddingInline: "3cqw",
     borderWidth: 0,
     backgroundColor: "transparent",
     color: "inherit",

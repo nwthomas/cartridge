@@ -36,7 +36,6 @@ export type MenuEffect =
   | { type: "play"; entry: CatalogEntry }
   | { type: "pickFile" }
   | { type: "gameAction"; entry: CatalogEntry; action: GameAction }
-  | { type: "benchmark" }
   | { type: "previewColor"; color: ShellColorId }
   | { type: "saveColor"; color: ShellColorId }
   | { type: "logout" };
@@ -125,7 +124,6 @@ export function reduceMenu(state: MenuState, input: MenuInput, ctx: MenuContext)
       if (input === "back") return to({ kind: "options", entry: screen.entry });
       return stay();
     case "system":
-      if (input === "accept") return { state, effects: [{ type: "benchmark" }] };
       if (input === "back") return home(ctx, "system");
       return stay();
     case "colors": {

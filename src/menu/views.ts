@@ -3,6 +3,7 @@ import { formatSize, type CatalogEntry } from "../library/catalog";
 import { SHELL_COLOR_IDS, SHELL_COLORS } from "../ui/colors";
 import type { MenuView } from "../ui/ScreenMenu";
 import { gameOptions } from "./game-options";
+import type { SaveStatus } from "../library/save-sync";
 import { homeItems } from "./home";
 import type { MenuState } from "./state";
 
@@ -103,7 +104,7 @@ export function menuView({ screen, cursor }: MenuState, ctx: ViewContext): MenuV
           };
     }
     case "system":
-      return { kind: "info", title: "System Info", rows: ctx.systemRows(), hints: "A benchmark game · B back" };
+      return { kind: "info", title: "System Info", rows: ctx.systemRows(), hints: "B back" };
     case "colors":
       return {
         kind: "list",
@@ -117,26 +118,48 @@ export function menuView({ screen, cursor }: MenuState, ctx: ViewContext): MenuV
 
 export interface SystemInfo {
   version: string | null;
-  isolated: boolean;
   audio: { state: string; sampleRate: number; delayMs: number | null } | null;
+  /** Times the speaker ran out of sound since audio started (heard as crackles). */
+  audioDropouts: number | null;
   online: boolean;
-  persisted: boolean | null;
+  /** The running or paused game's cloud save; null with no game loaded. */
+  save: SaveStatus | null;
   onDevice: number;
-  benchmark: string | null;
-  hasGame: boolean;
-  lastError: string | null;
+  storage: { usage: number; quota: number } | null;
+  now: number;
 }
 
 export function systemRows(info: SystemInfo): Array<[string, string]> {
   return [
     ["Core", info.version ? `mGBA ${info.version.split(" ")[0]}` : "starting…"],
-    ["Isolated", info.isolated ? "yes" : "no"],
     ["Audio", info.audio ? `${info.audio.state} ${info.audio.sampleRate / 1000} kHz` : "tap to start"],
     ["Audio delay", info.audio?.delayMs == null ? "unknown" : `${Math.round(info.audio.delayMs)} ms`],
+    ["Audio dropouts", info.audio && info.audioDropouts != null ? String(info.audioDropouts) : "—"],
     ["Network", info.online ? "online" : "offline"],
-    ["Storage", info.persisted === null ? "…" : info.persisted ? "kept" : "may be cleared"],
+    ["Cloud save", saveText(info.save, info.now)],
     ["On device", `${info.onDevice} games`],
-    ["Benchmark", info.benchmark ?? (info.hasGame ? "press A" : "load a game")],
-    ["Last error", info.lastError ?? "none"],
+    ["Storage", info.storage ? `${formatSize(info.storage.usage)} of ${formatSize(info.storage.quota)}` : "unknown"],
   ];
+}
+
+function saveText(save: SaveStatus | null, now: number): string {
+  if (!save) return "no game";
+  switch (save.kind) {
+    case "uploading":
+      return "uploading…";
+    case "pending":
+      return "saving soon";
+    case "failed":
+      return save.offline ? "offline · will retry" : "failed · will retry";
+    case "synced":
+      return save.at === null ? "up to date" : `synced ${agoText(now - save.at)}`;
+  }
+}
+
+function agoText(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 10) return "just now";
+  if (s < 60) return `${s}s ago`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  return `${Math.floor(s / 3600)}h ago`;
 }

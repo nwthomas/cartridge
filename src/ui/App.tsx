@@ -6,11 +6,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Emulator } from "../core/emulator";
 import type { RomInfo } from "../core/types";
-import { getErrors, installErrorCapture } from "../diagnostics/errors";
+import { installErrorCapture } from "../diagnostics/errors";
 import { attachKeyboard } from "../input/keyboard";
 import { mergeCatalog, type CatalogEntry } from "../library/catalog";
 import {
   deleteLocalRom,
+  estimateStorage,
   forgetAccount,
   listLocalRoms,
   markPlayed,
@@ -20,7 +21,7 @@ import {
 } from "../library/local";
 import { cleanRomName, displayTitle, MAX_ROM_BYTES } from "../library/names";
 import { deleteRemoteRom, downloadRom, fetchRemoteRoms, uploadRom } from "../library/remote";
-import { loadSaveFor, SaveSync } from "../library/save-sync";
+import { loadSaveFor, SaveSync, type SaveStatus } from "../library/save-sync";
 import type { GameAction } from "../menu/game-options";
 import { menuInputs, pressed, type MenuInput } from "../menu/navigation";
 import {
@@ -53,9 +54,10 @@ export function App() {
   const [library, setLibrary] = useState<Library>({ entries: [], loading: false, remoteError: null });
   const [game, setGame] = useState<Game | null>(null);
   const [running, setRunning] = useState(false);
-  const [benchmark, setBenchmark] = useState<string | null>(null);
-  const [persisted, setPersisted] = useState<boolean | null>(null);
   const [held, setHeld] = useState(0);
+  const [storage, setStorage] = useState<{ usage: number; quota: number } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [saveStatus, setSaveStatus] = useState<SaveStatus | null>(null);
   // Client-only component (no SSR), so localStorage is available on first render.
   const [color, setColor] = useState<ShellColorId>(loadShellColor);
 
@@ -97,7 +99,7 @@ export function App() {
         setEmulator(emu);
         if (process.env.NODE_ENV === "development") Object.assign(globalThis, { __cartridge: emu });
         void registerServiceWorker(() => emu.loadedUrls());
-        void requestPersistentStorage().then(setPersisted);
+        void requestPersistentStorage();
       },
       (error: unknown) => !disposed && setStartError(errorMessage(error)),
     );
@@ -176,7 +178,6 @@ export function App() {
         saveSync.current.start(save.needsUpload);
         await markPlayed(entry.name).catch(() => {});
         setGame({ name: entry.name, title: entry.title, info });
-        setBenchmark(null);
         show({ kind: "home" });
         suppressed.current = lastMask.current;
         await emu.powerOn();
@@ -253,14 +254,6 @@ export function App() {
     [refreshLibrary, show],
   );
 
-  const runBenchmark = useCallback(async () => {
-    const emu = latest.current.emulator;
-    if (!emu || !latest.current.game) return;
-    setBenchmark("running…");
-    const result = await emu.benchmark(600);
-    setBenchmark(result ? `${result.msPerFrame.toFixed(2)} ms/frame · ${result.speed.toFixed(1)}×` : "no game");
-  }, []);
-
   // --- Menu --------------------------------------------------------------------------
 
   const menuContext = (): MenuContext => {
@@ -310,9 +303,6 @@ export function App() {
           case "gameAction":
             void runGameAction(effect.entry, effect.action);
             break;
-          case "benchmark":
-            void runBenchmark();
-            break;
           case "previewColor":
             setColor(effect.color);
             break;
@@ -326,7 +316,7 @@ export function App() {
         }
       }
     },
-    [logout, play, refreshLibrary, resume, runBenchmark, runGameAction],
+    [logout, play, refreshLibrary, resume, runGameAction],
   );
 
   const apply = useCallback(
@@ -411,6 +401,20 @@ export function App() {
     else if (latest.current.game) void resume();
   }, [pause, resume]);
 
+  // System Info shows live numbers (save sync, dropouts): refresh them while it's open.
+  const onSystemScreen = menu.screen.kind === "system";
+  useEffect(() => {
+    if (!onSystemScreen) return;
+    const tick = () => {
+      setNow(Date.now());
+      setSaveStatus(saveSync.current?.status ?? null);
+      void estimateStorage().then(setStorage);
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [onSystemScreen]);
+
   // --- View --------------------------------------------------------------------------
 
   const view: MenuView = startError
@@ -422,14 +426,13 @@ export function App() {
         systemRows: () =>
           systemRows({
             version: emulator?.version ?? null,
-            isolated: globalThis.crossOriginIsolated === true,
             audio: emulator?.audioInfo ?? null,
+            audioDropouts: emulator?.audio.underruns ?? null,
             online: navigator.onLine,
-            persisted,
+            save: game ? saveStatus : null,
             onDevice: library.entries.filter((e) => e.local).length,
-            benchmark,
-            hasGame: game !== null,
-            lastError: getErrors().at(-1)?.message ?? null,
+            storage,
+            now,
           }),
       });
 

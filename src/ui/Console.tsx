@@ -177,6 +177,18 @@ function useTouchControls(
     let geometry = { dpad: center("dpad"), a: center("a"), b: center("b") };
 
     const controlAt = (x: number, y: number): Control | null => {
+      // The shoulders are thin strips and thumbs reaching up for them land low, so they own
+      // the panel's top band down to halfway between the strips and the D-pad/A/B: L on
+      // the left half, R on the right. (Otherwise the D-pad's slop takes such a touch.)
+      const panelRect = panel.getBoundingClientRect();
+      const shoulderBottom = panel.querySelector('[data-control="l"]')!.getBoundingClientRect().bottom;
+      const controlsTop = Math.min(
+        ...(["dpad", "a", "b"] as const).map(
+          (c) => panel.querySelector(`[data-control="${c}"]`)!.getBoundingClientRect().top,
+        ),
+      );
+      if (y < (shoulderBottom + controlsTop) / 2) return x < panelRect.left + panelRect.width / 2 ? "l" : "r";
+
       let best: { control: Control; distance: number } | null = null;
       for (const el of panel.querySelectorAll<HTMLElement>("[data-control]")) {
         const r = el.getBoundingClientRect();
@@ -430,9 +442,12 @@ const styles = stylex.create({
   spacer: {
     width: "9cqw",
   },
+  // Flex, not grid: a label wider than the column (SELECT) would widen a grid track to
+  // the right and push the dot off-centre; a flex item overflows evenly on both sides.
   small: {
-    display: "grid",
-    justifyItems: "center",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
     gap: "1.2cqw",
     width: "9cqw",
   },
@@ -448,6 +463,8 @@ const styles = stylex.create({
     fontWeight: 700,
     fontSize: "2.4cqw",
     letterSpacing: "0.08em",
+    // Letter spacing trails the last letter too; cancel it so the word centres.
+    marginInlineEnd: "-0.08em",
     pointerEvents: "none",
   },
 });

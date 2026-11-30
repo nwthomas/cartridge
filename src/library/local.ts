@@ -185,3 +185,13 @@ export async function requestPersistentStorage(): Promise<boolean> {
     return false;
   }
 }
+
+/** How much this site stores and may store, as the browser reports it (null if it won't say). */
+export async function estimateStorage(): Promise<{ usage: number; quota: number } | null> {
+  try {
+    const estimate = await navigator.storage?.estimate?.();
+    return estimate?.usage != null && estimate.quota != null ? { usage: estimate.usage, quota: estimate.quota } : null;
+  } catch {
+    return null;
+  }
+}
