@@ -1,10 +1,17 @@
-# Cartridge
+# artridge
 
-Play Game Boy, Game Boy Color and Game Boy Advance games on the go. An installable web
-app: the [mGBA](https://mgba.io) core compiled to WebAssembly, a ROM library in an
-S3-compatible bucket, cloud saves, and email-code sign-in.
+Play Game Boy, Game Boy Color, and Game Boy Advance games on the go with full browser-based emulation.
 
-## Setup
+<table>
+  <tr>
+    <td><img src="assets/berry.png" alt="Berry" width="200"></td>
+    <td><img src="assets/dandelion.png" alt="Dandelion" width="200"></td>
+    <td><img src="assets/grape.png" alt="Grape" width="200"></td>
+    <td><img src="assets/kiwi.png" alt="Kiwi" width="200"></td>
+  </tr>
+</table>
+
+## Development Setup
 
 Needs [bun](https://bun.sh), a Postgres database and an S3-compatible bucket.
 
@@ -32,6 +39,8 @@ are printed to the server log.
 ```bash
 make dev
 ```
+
+## Deployment
 
 ## Development
 
