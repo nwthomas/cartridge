@@ -53,10 +53,11 @@ export function mergeCatalog(remote: readonly RemoteRom[] | null, local: readonl
       lastPlayedAt: rom.lastPlayedAt,
     });
   }
-  return [...entries.values()].sort((a, b) => {
-    if (a.lastPlayedAt !== b.lastPlayedAt) return (b.lastPlayedAt ?? 0) - (a.lastPlayedAt ?? 0);
-    return a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true });
-  });
+  return [...entries.values()].sort(
+    (a, b) =>
+      a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true }) ||
+      a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }),
+  );
 }
 
 export function formatSize(bytes: number): string {

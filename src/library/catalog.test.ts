@@ -24,12 +24,12 @@ describe("mergeCatalog", () => {
     expect(catalog[0]).toMatchObject({ local: true, remote: null });
   });
 
-  test("recently played first, then alphabetical with natural numbers", () => {
+  test("alphabetical with natural numbers, regardless of when played", () => {
     const catalog = mergeCatalog(
       [remote("b.gb"), remote("Game 10.gb"), remote("Game 2.gb"), remote("a.gb")],
       [local("b.gb", 50), local("Game 10.gb", 100)],
     );
-    expect(catalog.map((e) => e.name)).toEqual(["Game 10.gb", "b.gb", "a.gb", "Game 2.gb"]);
+    expect(catalog.map((e) => e.name)).toEqual(["a.gb", "b.gb", "Game 2.gb", "Game 10.gb"]);
   });
 
   test("skips names that aren't ROMs", () => {

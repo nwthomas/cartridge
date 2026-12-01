@@ -39,6 +39,8 @@ export function Console({ frames, system, showGame, held, color, onTouchMask, on
 
   const is = (bits: number) => (held & bits) !== 0;
   const aspect = system ? ASPECT[system] : "3 / 2";
+  // GB and GBC have no shoulder buttons: hide L/R while one is playing, keep them for the menu.
+  const shoulders = !(showGame && (system === "gb" || system === "gbc"));
 
   return (
     <div {...stylex.props(styles.root)}>
@@ -58,10 +60,30 @@ export function Console({ frames, system, showGame, held, color, onTouchMask, on
         </div>
 
         <div ref={panelRef} {...stylex.props(styles.panel)} data-testid="controls">
-          <div data-control="l" {...stylex.props(styles.shoulder, styles.shoulderL, is(Button.L) && styles.pressed)}>
+          <div
+            data-control="l"
+            data-off={shoulders ? undefined : ""}
+            aria-hidden={!shoulders}
+            {...stylex.props(
+              styles.shoulder,
+              styles.shoulderL,
+              is(Button.L) && styles.pressed,
+              !shoulders && styles.off,
+            )}
+          >
             L
           </div>
-          <div data-control="r" {...stylex.props(styles.shoulder, styles.shoulderR, is(Button.R) && styles.pressed)}>
+          <div
+            data-control="r"
+            data-off={shoulders ? undefined : ""}
+            aria-hidden={!shoulders}
+            {...stylex.props(
+              styles.shoulder,
+              styles.shoulderR,
+              is(Button.R) && styles.pressed,
+              !shoulders && styles.off,
+            )}
+          >
             R
           </div>
 
@@ -181,9 +203,12 @@ function useTouchControls(
     let geometry = measure();
 
     const controlAt = (x: number, y: number): Control | null => {
-      if (y < geometry.shoulderLine) return x < geometry.midX ? "l" : "r";
+      if (y < geometry.shoulderLine) {
+        const shoulder = x < geometry.midX ? "l" : "r";
+        return panel.querySelector(`[data-control="${shoulder}"]`)!.hasAttribute("data-off") ? null : shoulder;
+      }
       let best: { control: Control; distance: number } | null = null;
-      for (const el of panel.querySelectorAll<HTMLElement>("[data-control]")) {
+      for (const el of panel.querySelectorAll<HTMLElement>("[data-control]:not([data-off])")) {
         const r = el.getBoundingClientRect();
         const slop = Math.max(14, Math.min(r.width, r.height) * 0.35);
         if (x < r.left - slop || x > r.right + slop || y < r.top - slop || y > r.bottom + slop) continue;
@@ -350,6 +375,9 @@ const styles = stylex.create({
   shoulderR: {
     right: 0,
     borderBottomLeftRadius: "3.5cqw",
+  },
+  off: {
+    visibility: "hidden",
   },
   middle: {
     flexGrow: 1,
