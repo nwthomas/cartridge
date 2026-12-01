@@ -1,7 +1,7 @@
 "use client";
 
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import type { FrameBuffer } from "../core/shared";
 import { Button, type System } from "../core/types";
 import { SHELL_COLORS, type ShellColorId } from "../menu/colors";
@@ -27,92 +27,176 @@ const CONTROL_BITS: Partial<Record<Control, number>> = {
   start: Button.Start,
 };
 
-const ASPECT: Record<System, string> = { gba: "3 / 2", gbc: "10 / 9", gb: "10 / 9" };
+const ASPECT: Record<System, number> = { gba: 3 / 2, gbc: 10 / 9, gb: 10 / 9 };
+
+const LANDSCAPE_QUERY = "(orientation: landscape) and (max-height: 500px)";
+
+function useLandscape(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia(LANDSCAPE_QUERY);
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(LANDSCAPE_QUERY).matches,
+    () => false,
+  );
+}
 
 export function Console({ frames, system, showGame, held, color, onTouchMask, onMenu, menu }: Props) {
   const palette = SHELL_COLORS[color];
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const landscape = useLandscape();
 
-  useFrameRenderer(canvasRef, frames, showGame);
-  useTouchControls(panelRef, onTouchMask, onMenu);
+  useFrameRenderer(canvasRef, frames, showGame, landscape);
+  useTouchControls(rootRef, landscape, onTouchMask, onMenu);
 
   const is = (bits: number) => (held & bits) !== 0;
-  const aspect = system ? ASPECT[system] : "3 / 2";
+  const ratio = system ? ASPECT[system] : ASPECT.gba;
   // GB and GBC have no shoulder buttons: hide L/R while one is playing, keep them for the menu.
   const shoulders = !(showGame && (system === "gb" || system === "gbc"));
 
-  return (
-    <div {...stylex.props(styles.root)}>
+  const top = (
+    <div {...stylex.props(styles.top, landscape && styles.landTop)}>
       <div
-        {...stylex.props(styles.device, styles.palette(palette.shell, palette.control, palette.pressed, palette.ink))}
+        {...stylex.props(
+          styles.screen(String(ratio)),
+          landscape && styles.landScreen(`min(calc(100dvh * ${ratio}), 50vw)`),
+        )}
+        data-testid="screen"
       >
-        <div {...stylex.props(styles.top)}>
-          <div {...stylex.props(styles.screen(aspect))} data-testid="screen">
-            <canvas
-              ref={canvasRef}
-              width={240}
-              height={160}
-              {...stylex.props(styles.canvas, !showGame && styles.hidden)}
-            />
+        <canvas ref={canvasRef} width={240} height={160} {...stylex.props(styles.canvas, !showGame && styles.hidden)} />
+      </div>
+      {!showGame && <div {...stylex.props(styles.menu, landscape && styles.landMenu)}>{menu}</div>}
+    </div>
+  );
+
+  const shoulder = (control: "l" | "r") => (
+    <div
+      data-control={control}
+      data-off={shoulders ? undefined : ""}
+      aria-hidden={!shoulders}
+      {...stylex.props(
+        styles.shoulder,
+        control === "l" ? styles.shoulderL : styles.shoulderR,
+        landscape && styles.landShoulder,
+        landscape && (control === "l" ? styles.landShoulderL : styles.landShoulderR),
+        is(control === "l" ? Button.L : Button.R) && styles.pressed,
+        !shoulders && styles.off,
+      )}
+    >
+      {control.toUpperCase()}
+    </div>
+  );
+
+  const dpad = (
+    <div data-control="dpad" {...stylex.props(styles.dpad, landscape && styles.landDpad)} aria-label="D-pad">
+      <div {...stylex.props(styles.arm, landscape && styles.landArm, styles.armV)} />
+      <div {...stylex.props(styles.arm, landscape && styles.landArm, styles.armH)} />
+      <div
+        {...stylex.props(
+          styles.armPress,
+          landscape && styles.landArm,
+          styles.armUp,
+          is(Button.Up) && styles.armPressed,
+        )}
+      />
+      <div
+        {...stylex.props(
+          styles.armPress,
+          landscape && styles.landArm,
+          styles.armDown,
+          is(Button.Down) && styles.armPressed,
+        )}
+      />
+      <div
+        {...stylex.props(
+          styles.armPress,
+          landscape && styles.landArm,
+          styles.armLeft,
+          is(Button.Left) && styles.armPressed,
+        )}
+      />
+      <div
+        {...stylex.props(
+          styles.armPress,
+          landscape && styles.landArm,
+          styles.armRight,
+          is(Button.Right) && styles.armPressed,
+        )}
+      />
+      <div {...stylex.props(styles.hub)} />
+    </div>
+  );
+
+  const face = (
+    <div {...stylex.props(styles.face, landscape && styles.landFace)}>
+      <div
+        data-control="b"
+        {...stylex.props(styles.round, landscape && styles.landRound, styles.b, is(Button.B) && styles.pressed)}
+      >
+        B
+      </div>
+      <div
+        data-control="a"
+        {...stylex.props(styles.round, landscape && styles.landRound, styles.a, is(Button.A) && styles.pressed)}
+      >
+        A
+      </div>
+    </div>
+  );
+
+  const menuButton = (
+    <SmallButton control="menu" label="MENU" pressed={false} landscape={landscape} style={styles.menuButton} />
+  );
+  const pair = (
+    <div {...stylex.props(styles.pair, landscape && styles.landPair)}>
+      <SmallButton control="select" label="SELECT" pressed={is(Button.Select)} landscape={landscape} />
+      <SmallButton control="start" label="START" pressed={is(Button.Start)} landscape={landscape} />
+    </div>
+  );
+
+  const shell = styles.palette(palette.shell, palette.control, palette.pressed, palette.ink);
+
+  if (landscape) {
+    return (
+      <div ref={rootRef} {...stylex.props(styles.root)}>
+        <div {...stylex.props(styles.device, styles.landDevice, shell)}>
+          <div data-pad="" data-testid="controls" {...stylex.props(styles.side, styles.sideLeft)}>
+            <div {...stylex.props(styles.sideInner)}>
+              {shoulder("l")}
+              <div {...stylex.props(styles.landMiddle)}>{dpad}</div>
+              <div {...stylex.props(styles.landBottom)}>{menuButton}</div>
+            </div>
           </div>
-          {!showGame && <div {...stylex.props(styles.menu)}>{menu}</div>}
+          {top}
+          <div data-pad="" {...stylex.props(styles.side, styles.sideRight)}>
+            <div {...stylex.props(styles.sideInner)}>
+              {shoulder("r")}
+              <div {...stylex.props(styles.landMiddle)}>{face}</div>
+              <div {...stylex.props(styles.landBottom)}>{pair}</div>
+            </div>
+          </div>
         </div>
+      </div>
+    );
+  }
 
-        <div ref={panelRef} {...stylex.props(styles.panel)} data-testid="controls">
-          <div
-            data-control="l"
-            data-off={shoulders ? undefined : ""}
-            aria-hidden={!shoulders}
-            {...stylex.props(
-              styles.shoulder,
-              styles.shoulderL,
-              is(Button.L) && styles.pressed,
-              !shoulders && styles.off,
-            )}
-          >
-            L
-          </div>
-          <div
-            data-control="r"
-            data-off={shoulders ? undefined : ""}
-            aria-hidden={!shoulders}
-            {...stylex.props(
-              styles.shoulder,
-              styles.shoulderR,
-              is(Button.R) && styles.pressed,
-              !shoulders && styles.off,
-            )}
-          >
-            R
-          </div>
-
+  return (
+    <div ref={rootRef} {...stylex.props(styles.root)}>
+      <div {...stylex.props(styles.device, shell)}>
+        {top}
+        <div data-pad="" {...stylex.props(styles.panel)} data-testid="controls">
+          {shoulder("l")}
+          {shoulder("r")}
           <div {...stylex.props(styles.middle)}>
-            <div data-control="dpad" {...stylex.props(styles.dpad)} aria-label="D-pad">
-              <div {...stylex.props(styles.arm, styles.armV)} />
-              <div {...stylex.props(styles.arm, styles.armH)} />
-              <div {...stylex.props(styles.armPress, styles.armUp, is(Button.Up) && styles.armPressed)} />
-              <div {...stylex.props(styles.armPress, styles.armDown, is(Button.Down) && styles.armPressed)} />
-              <div {...stylex.props(styles.armPress, styles.armLeft, is(Button.Left) && styles.armPressed)} />
-              <div {...stylex.props(styles.armPress, styles.armRight, is(Button.Right) && styles.armPressed)} />
-              <div {...stylex.props(styles.hub)} />
-            </div>
-            <div {...stylex.props(styles.face)}>
-              <div data-control="b" {...stylex.props(styles.round, styles.b, is(Button.B) && styles.pressed)}>
-                B
-              </div>
-              <div data-control="a" {...stylex.props(styles.round, styles.a, is(Button.A) && styles.pressed)}>
-                A
-              </div>
-            </div>
+            {dpad}
+            {face}
           </div>
-
           <div {...stylex.props(styles.bottom)}>
-            <SmallButton control="menu" label="MENU" pressed={false} style={styles.menuButton} />
-            <div {...stylex.props(styles.pair)}>
-              <SmallButton control="select" label="SELECT" pressed={is(Button.Select)} />
-              <SmallButton control="start" label="START" pressed={is(Button.Start)} />
-            </div>
+            {menuButton}
+            {pair}
           </div>
         </div>
       </div>
@@ -124,19 +208,28 @@ interface SmallButtonProps {
   control: Control;
   label: string;
   pressed: boolean;
+  landscape: boolean;
   style?: stylex.StyleXStyles;
 }
 
-function SmallButton({ control, label, pressed, style }: SmallButtonProps) {
+function SmallButton({ control, label, pressed, landscape, style }: SmallButtonProps) {
   return (
-    <div {...stylex.props(styles.small, style)}>
-      <div data-control={control} {...stylex.props(styles.dot, pressed && styles.pressed)} />
-      <span {...stylex.props(styles.smallLabel)}>{label}</span>
+    <div {...stylex.props(styles.small, landscape && styles.landSmall, style)}>
+      <div
+        data-control={control}
+        {...stylex.props(styles.dot, landscape && styles.landDot, pressed && styles.pressed)}
+      />
+      <span {...stylex.props(styles.smallLabel, landscape && styles.landLabel)}>{label}</span>
     </div>
   );
 }
 
-function useFrameRenderer(canvasRef: RefObject<HTMLCanvasElement | null>, frames: FrameBuffer | null, active: boolean) {
+function useFrameRenderer(
+  canvasRef: RefObject<HTMLCanvasElement | null>,
+  frames: FrameBuffer | null,
+  active: boolean,
+  landscape: boolean,
+) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !frames || !active) return;
@@ -161,40 +254,46 @@ function useFrameRenderer(canvasRef: RefObject<HTMLCanvasElement | null>, frames
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [canvasRef, frames, active]);
+  }, [canvasRef, frames, active, landscape]);
 }
 
 function useTouchControls(
-  panelRef: RefObject<HTMLDivElement | null>,
+  rootRef: RefObject<HTMLDivElement | null>,
+  landscape: boolean,
   onTouchMask: (mask: number) => void,
   onMenu: () => void,
 ) {
-  const latest = useRef({ onTouchMask, onMenu });
+  const latest = useRef({ onTouchMask, onMenu, landscape });
   useEffect(() => {
-    latest.current = { onTouchMask, onMenu };
+    latest.current = { onTouchMask, onMenu, landscape };
   });
 
   useEffect(() => {
-    const panel = panelRef.current!;
+    const root = rootRef.current!;
     const touches = new Map<number, { control: Control; mask: number }>();
     let reported = 0;
 
-    const rect = (control: Control) => panel.querySelector(`[data-control="${control}"]`)!.getBoundingClientRect();
+    const onPad = (e: Event) => e.target instanceof Element && e.target.closest("[data-pad]") !== null;
+    const find = (control: Control) => root.querySelector(`[data-control="${control}"]`)!;
+    const rect = (control: Control) => find(control).getBoundingClientRect();
     const center = (r: DOMRect) => ({
       x: r.left + r.width / 2,
       y: r.top + r.height / 2,
       r: Math.max(r.width, r.height) / 2,
     });
     const measure = () => {
-      const panelRect = panel.getBoundingClientRect();
+      const l = rect("l");
+      const r = rect("r");
       const dpad = rect("dpad");
       const a = rect("a");
       const b = rect("b");
+      const lowest = Math.min(dpad.top, a.top, b.top);
+      const [belowL, belowR] = latest.current.landscape ? [dpad.top, Math.min(a.top, b.top)] : [lowest, lowest];
       return {
         // Thumbs reaching for the thin shoulder strips land low: L/R own the band down to
         // halfway between the strips and the D-pad/A/B.
-        shoulderLine: (rect("l").bottom + Math.min(dpad.top, a.top, b.top)) / 2,
-        midX: panelRect.left + panelRect.width / 2,
+        shoulderLine: { l: (l.bottom + belowL) / 2, r: (r.bottom + belowR) / 2 },
+        midX: (l.left + l.width / 2 + r.left + r.width / 2) / 2,
         dpad: center(dpad),
         a: center(a),
         b: center(b),
@@ -203,12 +302,12 @@ function useTouchControls(
     let geometry = measure();
 
     const controlAt = (x: number, y: number): Control | null => {
-      if (y < geometry.shoulderLine) {
-        const shoulder = x < geometry.midX ? "l" : "r";
-        return panel.querySelector(`[data-control="${shoulder}"]`)!.hasAttribute("data-off") ? null : shoulder;
+      const shoulder = x < geometry.midX ? "l" : "r";
+      if (y < geometry.shoulderLine[shoulder]) {
+        return find(shoulder).hasAttribute("data-off") ? null : shoulder;
       }
       let best: { control: Control; distance: number } | null = null;
-      for (const el of panel.querySelectorAll<HTMLElement>("[data-control]:not([data-off])")) {
+      for (const el of root.querySelectorAll<HTMLElement>("[data-control]:not([data-off])")) {
         const r = el.getBoundingClientRect();
         const slop = Math.max(14, Math.min(r.width, r.height) * 0.35);
         if (x < r.left - slop || x > r.right + slop || y < r.top - slop || y > r.bottom + slop) continue;
@@ -235,13 +334,13 @@ function useTouchControls(
     };
 
     const down = (e: PointerEvent) => {
-      if (e.button > 0) return;
+      if (e.button > 0 || !onPad(e)) return;
       geometry = measure();
       const control = controlAt(e.clientX, e.clientY);
       if (!control) return;
       e.preventDefault();
       try {
-        panel.setPointerCapture(e.pointerId);
+        root.setPointerCapture(e.pointerId);
       } catch {
         // Synthetic pointers can't be captured.
       }
@@ -271,23 +370,25 @@ function useTouchControls(
     document.addEventListener("visibilitychange", release);
 
     // iOS shows its magnifier on a long press unless the touch itself is cancelled.
-    const cancelTouch = (e: TouchEvent) => e.preventDefault();
-    panel.addEventListener("touchstart", cancelTouch, { passive: false });
-    panel.addEventListener("pointerdown", down);
-    panel.addEventListener("pointermove", move);
-    panel.addEventListener("pointerup", up);
-    panel.addEventListener("pointercancel", up);
-    panel.addEventListener("lostpointercapture", up);
+    const cancelTouch = (e: TouchEvent) => {
+      if (onPad(e)) e.preventDefault();
+    };
+    root.addEventListener("touchstart", cancelTouch, { passive: false });
+    root.addEventListener("pointerdown", down);
+    root.addEventListener("pointermove", move);
+    root.addEventListener("pointerup", up);
+    root.addEventListener("pointercancel", up);
+    root.addEventListener("lostpointercapture", up);
     return () => {
       document.removeEventListener("visibilitychange", release);
-      panel.removeEventListener("touchstart", cancelTouch);
-      panel.removeEventListener("pointerdown", down);
-      panel.removeEventListener("pointermove", move);
-      panel.removeEventListener("pointerup", up);
-      panel.removeEventListener("pointercancel", up);
-      panel.removeEventListener("lostpointercapture", up);
+      root.removeEventListener("touchstart", cancelTouch);
+      root.removeEventListener("pointerdown", down);
+      root.removeEventListener("pointermove", move);
+      root.removeEventListener("pointerup", up);
+      root.removeEventListener("pointercancel", up);
+      root.removeEventListener("lostpointercapture", up);
     };
-  }, [panelRef]);
+  }, [rootRef]);
 }
 
 const styles = stylex.create({
@@ -498,5 +599,97 @@ const styles = stylex.create({
     letterSpacing: "0.08em",
     marginInlineEnd: "-0.08em",
     pointerEvents: "none",
+  },
+  landDevice: {
+    flexDirection: "row",
+    maxWidth: "none",
+  },
+  landTop: {
+    flexGrow: 0,
+    flexShrink: 0,
+    paddingTop: 0,
+  },
+  landScreen: (width: string) => ({
+    width,
+  }),
+  landMenu: {
+    top: 0,
+  },
+  side: {
+    flexGrow: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    display: "flex",
+    paddingBottom: "max(10px, env(safe-area-inset-bottom))",
+    touchAction: "none",
+    userSelect: "none",
+  },
+  sideLeft: {
+    paddingLeft: "env(safe-area-inset-left)",
+  },
+  sideRight: {
+    paddingRight: "env(safe-area-inset-right)",
+  },
+  sideInner: {
+    position: "relative",
+    flexGrow: 1,
+    display: "flex",
+    flexDirection: "column",
+    containerType: "size",
+  },
+  landMiddle: {
+    flexGrow: 1,
+    minHeight: 0,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingTop: "20cqw",
+  },
+  landBottom: {
+    display: "flex",
+    justifyContent: "center",
+    paddingBottom: "2cqh",
+  },
+  landShoulder: {
+    height: "17cqw",
+    fontSize: "8cqw",
+  },
+  landShoulderL: {
+    width: "calc(50cqw + min(42cqw, 23cqh))",
+    borderBottomRightRadius: "8cqw",
+  },
+  landShoulderR: {
+    width: "calc(50cqw + min(45cqw, 25cqh))",
+    borderBottomLeftRadius: "8cqw",
+  },
+  landDpad: {
+    width: "min(84cqw, 46cqh)",
+    height: "min(84cqw, 46cqh)",
+  },
+  landArm: {
+    borderRadius: "5cqw",
+  },
+  landFace: {
+    width: "min(90cqw, 50cqh)",
+    height: "min(86cqw, 48cqh)",
+  },
+  landRound: {
+    width: "min(41cqw, 23cqh)",
+    height: "min(41cqw, 23cqh)",
+    fontSize: "min(10cqw, 5.5cqh)",
+  },
+  landPair: {
+    gap: "12cqw",
+  },
+  landSmall: {
+    width: "26cqw",
+    gap: "2.5cqw",
+  },
+  landDot: {
+    width: "min(13cqw, 7cqh)",
+    height: "min(13cqw, 7cqh)",
+  },
+  landLabel: {
+    fontSize: "6cqw",
   },
 });
