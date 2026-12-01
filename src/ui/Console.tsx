@@ -86,12 +86,11 @@ export function Console({ frames, system, showGame, held, color, onTouchMask, on
           </div>
 
           <div {...stylex.props(styles.bottom)}>
-            <SmallButton control="menu" label="MENU" pressed={false} />
+            <SmallButton control="menu" label="MENU" pressed={false} style={styles.menuButton} />
             <div {...stylex.props(styles.pair)}>
               <SmallButton control="select" label="SELECT" pressed={is(Button.Select)} />
               <SmallButton control="start" label="START" pressed={is(Button.Start)} />
             </div>
-            <span {...stylex.props(styles.spacer)} />
           </div>
         </div>
       </div>
@@ -99,9 +98,16 @@ export function Console({ frames, system, showGame, held, color, onTouchMask, on
   );
 }
 
-function SmallButton({ control, label, pressed }: { control: Control; label: string; pressed: boolean }) {
+interface SmallButtonProps {
+  control: Control;
+  label: string;
+  pressed: boolean;
+  style?: stylex.StyleXStyles;
+}
+
+function SmallButton({ control, label, pressed, style }: SmallButtonProps) {
   return (
-    <div {...stylex.props(styles.small)}>
+    <div {...stylex.props(styles.small, style)}>
       <div data-control={control} {...stylex.props(styles.dot, pressed && styles.pressed)} />
       <span {...stylex.props(styles.smallLabel)}>{label}</span>
     </div>
@@ -376,10 +382,24 @@ const styles = stylex.create({
   armPressed: {
     backgroundColor: "var(--pressed)",
   },
-  armUp: { left: "33.5%", top: 0 },
-  armDown: { left: "33.5%", bottom: 0 },
-  armLeft: { top: "33.5%", left: 0, width: "33.5%", height: "33%" },
-  armRight: { top: "33.5%", right: 0, width: "33.5%", height: "33%" },
+  armUp: { left: "33.5%", top: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
+  armDown: { left: "33.5%", bottom: 0, borderTopLeftRadius: 0, borderTopRightRadius: 0 },
+  armLeft: {
+    top: "33.5%",
+    left: 0,
+    width: "33.5%",
+    height: "33%",
+    borderTopRightRadius: 0,
+    borderBottomRightRadius: 0,
+  },
+  armRight: {
+    top: "33.5%",
+    right: 0,
+    width: "33.5%",
+    height: "33%",
+    borderTopLeftRadius: 0,
+    borderBottomLeftRadius: 0,
+  },
   hub: {
     position: "absolute",
     left: "50%",
@@ -415,18 +435,15 @@ const styles = stylex.create({
     backgroundColor: "var(--pressed)",
   },
   bottom: {
-    display: "flex",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    paddingInline: "7cqw",
+    display: "grid",
+    gridTemplateColumns: "1fr auto 1fr",
+    alignItems: "start",
+    paddingInline: "6cqw",
     paddingBottom: "2cqw",
   },
   pair: {
     display: "flex",
     gap: "8cqw",
-  },
-  spacer: {
-    width: "9cqw",
   },
   // Flex, not grid: a grid track would widen to the right for SELECT and push the dot off-centre.
   small: {
@@ -435,6 +452,10 @@ const styles = stylex.create({
     alignItems: "center",
     gap: "1.2cqw",
     width: "9cqw",
+  },
+  menuButton: {
+    justifySelf: "start",
+    width: "auto",
   },
   dot: {
     width: "5cqw",
