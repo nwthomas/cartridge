@@ -5,6 +5,7 @@ import { chooseSave, type RemoteSave } from "./saves";
 
 const POLL_MS = 1500;
 const UPLOAD_DELAY_MS = 4000;
+const RETRY_MS = 30_000;
 
 export async function loadSaveFor(name: string): Promise<{ bytes: Uint8Array | null; needsUpload: boolean }> {
   const local = await readLocalSave(name).catch(() => null);
@@ -55,7 +56,16 @@ export class SaveSync {
 
   start(needsUpload: boolean): void {
     this.resume();
+    window.addEventListener("online", this.onOnline);
     if (needsUpload) this.scheduleUpload(1000);
+  }
+
+  stop(): void {
+    if (this.poller) clearInterval(this.poller);
+    if (this.uploadTimer) clearTimeout(this.uploadTimer);
+    this.poller = null;
+    this.uploadTimer = null;
+    window.removeEventListener("online", this.onOnline);
   }
 
   resume(): void {
@@ -74,6 +84,10 @@ export class SaveSync {
     this.uploadTimer = null;
     await this.upload();
   }
+
+  private readonly onOnline = () => {
+    if (this.lastFailure) this.scheduleUpload(1000);
+  };
 
   private async poll(schedule = true): Promise<void> {
     try {
@@ -120,6 +134,8 @@ export class SaveSync {
         if (this.again) {
           this.again = false;
           this.scheduleUpload(1000);
+        } else if (this.lastFailure && !this.uploadTimer) {
+          this.scheduleUpload(RETRY_MS);
         }
       }
     })();

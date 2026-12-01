@@ -52,6 +52,7 @@ export class GameSession {
 
   async eject(): Promise<void> {
     await this.pause();
+    this.saveSync?.stop();
     this.saveSync = null;
     if (this.game) {
       this.game = null;
