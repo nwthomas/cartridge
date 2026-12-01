@@ -239,6 +239,9 @@ function useTouchControls(
     };
     document.addEventListener("visibilitychange", release);
 
+    // iOS shows its magnifier on a long press unless the touch itself is cancelled.
+    const cancelTouch = (e: TouchEvent) => e.preventDefault();
+    panel.addEventListener("touchstart", cancelTouch, { passive: false });
     panel.addEventListener("pointerdown", down);
     panel.addEventListener("pointermove", move);
     panel.addEventListener("pointerup", up);
@@ -246,6 +249,7 @@ function useTouchControls(
     panel.addEventListener("lostpointercapture", up);
     return () => {
       document.removeEventListener("visibilitychange", release);
+      panel.removeEventListener("touchstart", cancelTouch);
       panel.removeEventListener("pointerdown", down);
       panel.removeEventListener("pointermove", move);
       panel.removeEventListener("pointerup", up);
