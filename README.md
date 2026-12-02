@@ -1,3 +1,5 @@
+> This repository is a work in progress. The UI and data persistence processes are still being refined post-MVP.
+
 # Cartridge
 
 Play Game Boy, Game Boy Color, and Game Boy Advance games on the go with full browser-based emulation.
