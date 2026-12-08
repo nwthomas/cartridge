@@ -402,7 +402,6 @@ const styles = stylex.create({
     backgroundColor: "#000",
     touchAction: "none",
   },
-  // Paints the home-indicator strip in the shell colour; the notch area above stays black.
   bottomBar: {
     position: "absolute",
     left: 0,
@@ -620,7 +619,6 @@ const styles = stylex.create({
   landTop: {
     flexGrow: 0,
     flexShrink: 0,
-    // Keep the black face hugging the screen so the strip below it shows the shell.
     alignSelf: "center",
     paddingTop: 0,
   },
