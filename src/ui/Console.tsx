@@ -161,7 +161,8 @@ export function Console({ frames, system, showGame, held, color, onTouchMask, on
 
   if (landscape) {
     return (
-      <div ref={rootRef} {...stylex.props(styles.root)}>
+      <div ref={rootRef} {...stylex.props(styles.root, shell)}>
+        <div aria-hidden {...stylex.props(styles.bottomBar)} />
         <div {...stylex.props(styles.device, styles.landDevice, shell)}>
           <div data-pad="" data-testid="controls" {...stylex.props(styles.side, styles.sideLeft)}>
             <div {...stylex.props(styles.sideInner)}>
@@ -184,7 +185,8 @@ export function Console({ frames, system, showGame, held, color, onTouchMask, on
   }
 
   return (
-    <div ref={rootRef} {...stylex.props(styles.root)}>
+    <div ref={rootRef} {...stylex.props(styles.root, shell)}>
+      <div aria-hidden {...stylex.props(styles.bottomBar)} />
       <div {...stylex.props(styles.device, shell)}>
         {top}
         <div data-pad="" {...stylex.props(styles.panel)} data-testid="controls">
@@ -400,6 +402,17 @@ const styles = stylex.create({
     backgroundColor: "#000",
     touchAction: "none",
   },
+  // Paints the home-indicator strip in the shell colour; the notch area above stays black.
+  bottomBar: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: "env(safe-area-inset-bottom)",
+    backgroundColor: "var(--shell)",
+    transition: "background-color 200ms",
+    pointerEvents: "none",
+  },
   palette: (shell: string, control: string, pressed: string, ink: string) => ({
     "--shell": shell,
     "--control": control,
@@ -607,6 +620,8 @@ const styles = stylex.create({
   landTop: {
     flexGrow: 0,
     flexShrink: 0,
+    // Keep the black face hugging the screen so the strip below it shows the shell.
+    alignSelf: "center",
     paddingTop: 0,
   },
   landScreen: (width: string) => ({
