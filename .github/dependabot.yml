@@ -7,3 +7,20 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-patch"]
+    groups:
+      bun-updates:
+        patterns:
+          - "*"
+        update-types: ["minor"]
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-patch"]
+    groups:
+      github-actions-updates:
+        patterns:
+          - "*"
+        update-types: ["minor"]
