@@ -82,7 +82,7 @@ export function Console({ frames, system, showGame, held, color, onTouchMask, on
         control === "l" ? styles.shoulderL : styles.shoulderR,
         landscape && styles.landShoulder,
         landscape && (control === "l" ? styles.landShoulderL : styles.landShoulderR),
-        is(control === "l" ? Button.L : Button.R) && styles.pressed,
+        is(control === "l" ? Button.L : Button.R) && styles.shoulderPressed,
         !shoulders && styles.off,
       )}
     >
@@ -126,6 +126,10 @@ export function Console({ frames, system, showGame, held, color, onTouchMask, on
           is(Button.Right) && styles.armPressed,
         )}
       />
+      <div {...stylex.props(styles.tri, styles.triUp)} />
+      <div {...stylex.props(styles.tri, styles.triDown)} />
+      <div {...stylex.props(styles.tri, styles.triLeft)} />
+      <div {...stylex.props(styles.tri, styles.triRight)} />
       <div {...stylex.props(styles.hub)} />
     </div>
   );
@@ -134,13 +138,13 @@ export function Console({ frames, system, showGame, held, color, onTouchMask, on
     <div {...stylex.props(styles.face, landscape && styles.landFace)}>
       <div
         data-control="b"
-        {...stylex.props(styles.round, landscape && styles.landRound, styles.b, is(Button.B) && styles.pressed)}
+        {...stylex.props(styles.round, landscape && styles.landRound, styles.b, is(Button.B) && styles.roundPressed)}
       >
         B
       </div>
       <div
         data-control="a"
-        {...stylex.props(styles.round, landscape && styles.landRound, styles.a, is(Button.A) && styles.pressed)}
+        {...stylex.props(styles.round, landscape && styles.landRound, styles.a, is(Button.A) && styles.roundPressed)}
       >
         A
       </div>
@@ -188,6 +192,9 @@ export function Console({ frames, system, showGame, held, color, onTouchMask, on
       <div {...stylex.props(styles.device, shell)}>
         {top}
         <div data-pad="" {...stylex.props(styles.panel)} data-testid="controls">
+          <div {...stylex.props(styles.bezel)}>
+            <span {...stylex.props(styles.brand)}>CARTRIDGE</span>
+          </div>
           {shoulder("l")}
           {shoulder("r")}
           <div {...stylex.props(styles.middle)}>
@@ -198,6 +205,7 @@ export function Console({ frames, system, showGame, held, color, onTouchMask, on
             {menuButton}
             {pair}
           </div>
+          <div aria-hidden={true} {...stylex.props(styles.grille)} />
         </div>
       </div>
     </div>
@@ -217,7 +225,7 @@ function SmallButton({ control, label, pressed, landscape, style }: SmallButtonP
     <div {...stylex.props(styles.small, landscape && styles.landSmall, style)}>
       <div
         data-control={control}
-        {...stylex.props(styles.dot, landscape && styles.landDot, pressed && styles.pressed)}
+        {...stylex.props(styles.dot, landscape && styles.landDot, pressed && styles.dotPressed)}
       />
       <span {...stylex.props(styles.smallLabel, landscape && styles.landLabel)}>{label}</span>
     </div>
@@ -412,7 +420,7 @@ const styles = stylex.create({
     width: "100%",
     maxWidth: "480px",
     height: "100%",
-    backgroundColor: "var(--shell)",
+    backgroundColor: "#000",
     transition: "background-color 200ms",
   },
   top: {
@@ -452,10 +460,48 @@ const styles = stylex.create({
     display: "flex",
     flexDirection: "column",
     containerType: "size",
+    backgroundColor: "var(--shell)",
+    backgroundImage:
+      "linear-gradient(180deg, color-mix(in srgb, var(--shell), white 7%) 0%, var(--shell) 30%, color-mix(in srgb, var(--shell), black 14%) 100%)",
+    boxShadow: "0 -0.8cqw 2.4cqw rgba(0, 0, 0, 0.5), inset 0 0.2cqw 0 rgba(255, 255, 255, 0.22)",
+    borderBottomLeftRadius: "6cqw",
+    borderBottomRightRadius: "6cqw",
+    transition: "background-color 200ms",
     paddingTop: "clamp(28px, 9vw, 44px)",
     paddingBottom: "max(12px, env(safe-area-inset-bottom))",
     touchAction: "none",
     userSelect: "none",
+  },
+  // Black strip behind the shoulder tabs, with the console wordmark.
+  bezel: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: "7cqw",
+    display: "grid",
+    placeItems: "center",
+    backgroundColor: "#000",
+    pointerEvents: "none",
+  },
+  brand: {
+    color: "var(--ink)",
+    opacity: 0.45,
+    fontWeight: 800,
+    fontSize: "2.2cqw",
+    letterSpacing: "0.35em",
+    marginInlineEnd: "-0.35em",
+  },
+  grille: {
+    position: "absolute",
+    right: "4cqw",
+    bottom: "4.5cqw",
+    width: "15cqw",
+    height: "8cqw",
+    borderRadius: "1.2cqw",
+    backgroundImage:
+      "repeating-linear-gradient(64deg, transparent 0, transparent 1cqw, color-mix(in srgb, var(--shell), black 35%) 1cqw, color-mix(in srgb, var(--shell), black 35%) 1.5cqw)",
+    pointerEvents: "none",
   },
   shoulder: {
     position: "absolute",
@@ -465,9 +511,14 @@ const styles = stylex.create({
     display: "grid",
     placeItems: "center",
     backgroundColor: "var(--control)",
+    backgroundImage:
+      "linear-gradient(180deg, color-mix(in srgb, var(--control), white 55%) 0%, var(--control) 45%, color-mix(in srgb, var(--control), black 14%) 100%)",
+    boxShadow:
+      "inset 0 0.3cqw 0.3cqw rgba(255, 255, 255, 0.65), inset 0 -0.4cqw 0.5cqw color-mix(in srgb, var(--control), black 22%), 0 1cqw 1.6cqw rgba(0, 0, 0, 0.45)",
     color: "var(--shell)",
     fontWeight: 800,
     fontSize: "3.4cqw",
+    textShadow: "0 0.15cqw 0 rgba(255, 255, 255, 0.35)",
   },
   shoulderL: {
     left: 0,
@@ -476,6 +527,11 @@ const styles = stylex.create({
   shoulderR: {
     right: 0,
     borderBottomLeftRadius: "3.5cqw",
+  },
+  shoulderPressed: {
+    backgroundImage: "none",
+    backgroundColor: "var(--pressed)",
+    boxShadow: "inset 0 0.5cqw 1cqw rgba(0, 0, 0, 0.35)",
   },
   off: {
     visibility: "hidden",
@@ -493,10 +549,15 @@ const styles = stylex.create({
     width: "min(40cqw, 52cqh)",
     height: "min(40cqw, 52cqh)",
     flexShrink: 0,
+    filter: "drop-shadow(0 1cqw 1.2cqw rgba(0, 0, 0, 0.45))",
   },
   arm: {
     position: "absolute",
     backgroundColor: "var(--control)",
+    backgroundImage:
+      "linear-gradient(180deg, color-mix(in srgb, var(--control), white 45%), color-mix(in srgb, var(--control), black 8%))",
+    boxShadow:
+      "inset 0 0.3cqw 0.4cqw rgba(255, 255, 255, 0.55), inset 0 -0.5cqw 0.6cqw color-mix(in srgb, var(--control), black 25%)",
     borderRadius: "2.4cqw",
   },
   armV: { left: "33.5%", width: "33%", top: 0, height: "100%" },
@@ -538,7 +599,23 @@ const styles = stylex.create({
     transform: "translate(-50%, -50%)",
     borderRadius: "50%",
     backgroundColor: "var(--pressed)",
+    backgroundImage:
+      "radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--pressed), white 40%), var(--pressed) 70%)",
+    boxShadow: "inset 0 -0.2cqw 0.4cqw rgba(0, 0, 0, 0.25)",
   },
+  // Decorative direction arrows on the D-pad arms.
+  tri: {
+    position: "absolute",
+    width: "16%",
+    height: "12%",
+    pointerEvents: "none",
+    backgroundColor: "color-mix(in srgb, var(--control), black 30%)",
+    opacity: 0.45,
+  },
+  triUp: { left: "42%", top: "7%", clipPath: "polygon(50% 0%, 100% 100%, 0% 100%)" },
+  triDown: { left: "42%", bottom: "7%", clipPath: "polygon(50% 100%, 0% 0%, 100% 0%)" },
+  triLeft: { left: "7%", top: "42%", clipPath: "polygon(0% 50%, 100% 0%, 100% 100%)" },
+  triRight: { right: "7%", top: "42%", clipPath: "polygon(100% 50%, 0% 0%, 0% 100%)" },
   face: {
     position: "relative",
     width: "min(42cqw, 55cqh)",
@@ -553,16 +630,23 @@ const styles = stylex.create({
     placeItems: "center",
     borderRadius: "50%",
     backgroundColor: "var(--control)",
+    backgroundImage:
+      "radial-gradient(circle at 35% 28%, color-mix(in srgb, var(--control), white 55%), var(--control) 55%, color-mix(in srgb, var(--control), black 18%) 100%)",
+    boxShadow:
+      "inset 0 0.3cqw 0.4cqw rgba(255, 255, 255, 0.6), inset 0 -0.6cqw 0.8cqw color-mix(in srgb, var(--control), black 25%), 0 1cqw 1.8cqw rgba(0, 0, 0, 0.45)",
     color: "var(--shell)",
     fontWeight: 800,
     fontSize: "4.6cqw",
+    textShadow: "0 0.2cqw 0.2cqw rgba(255, 255, 255, 0.3)",
     transition: "background-color 60ms",
+  },
+  roundPressed: {
+    backgroundImage: "none",
+    backgroundColor: "var(--pressed)",
+    boxShadow: "inset 0 0.6cqw 1cqw rgba(0, 0, 0, 0.35), 0 0.2cqw 0.4cqw rgba(0, 0, 0, 0.25)",
   },
   a: { right: 0, top: "6%" },
   b: { left: 0, bottom: "6%" },
-  pressed: {
-    backgroundColor: "var(--pressed)",
-  },
   bottom: {
     display: "grid",
     gridTemplateColumns: "1fr auto 1fr",
@@ -591,6 +675,15 @@ const styles = stylex.create({
     height: "5cqw",
     borderRadius: "50%",
     backgroundColor: "var(--control)",
+    backgroundImage:
+      "radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--control), white 55%), var(--control) 60%, color-mix(in srgb, var(--control), black 20%) 100%)",
+    boxShadow:
+      "inset 0 0.2cqw 0.25cqw rgba(255, 255, 255, 0.55), inset 0 -0.3cqw 0.4cqw color-mix(in srgb, var(--control), black 30%), 0 0.5cqw 0.8cqw rgba(0, 0, 0, 0.4)",
+  },
+  dotPressed: {
+    backgroundImage: "none",
+    backgroundColor: "var(--pressed)",
+    boxShadow: "inset 0 0.4cqw 0.6cqw rgba(0, 0, 0, 0.35)",
   },
   smallLabel: {
     color: "var(--ink)",
@@ -603,6 +696,7 @@ const styles = stylex.create({
   landDevice: {
     flexDirection: "row",
     maxWidth: "none",
+    backgroundColor: "var(--shell)",
   },
   landTop: {
     flexGrow: 0,
