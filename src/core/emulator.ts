@@ -4,6 +4,8 @@ import { AudioRing, Controls, FrameBuffer } from "./shared";
 import type { ButtonMask, RomInfo } from "./types";
 import type { EmulatorWorkerApi } from "./worker";
 
+// Ring buffer capacity in frames. Large enough to absorb worker scheduling
+// jitter, but small enough that queued audio stays within the latency budget.
 const AUDIO_RING_FRAMES = 8192;
 const TARGET_LATENCY_MS = 60;
 
