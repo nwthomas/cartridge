@@ -1,3 +1,4 @@
+import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 
 const dev = process.env.NODE_ENV !== "production";
@@ -11,13 +12,32 @@ function storageOrigins(): string[] {
   return pathStyle || !bucket ? [url.origin] : [`${url.protocol}//${bucket}.${url.host}`];
 }
 
+// The Sentry DSN is a public ingest URL; derive its origin so the browser SDK
+// can post envelopes without a CSP violation. Empty when no DSN is configured.
+function sentryOrigins(): string[] {
+  const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN?.trim();
+  if (!dsn) return [];
+  try {
+    return [new URL(dsn).origin];
+  } catch {
+    return [];
+  }
+}
+
 const csp = [
   "default-src 'self'",
-  // 'wasm-unsafe-eval' compiles the emulator core.
-  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${dev ? " 'unsafe-eval'" : ""}`,
+  // 'wasm-unsafe-eval' compiles the emulator core. va.vercel-scripts.com serves
+  // the Vercel Analytics script outside Vercel (dev / non-Vercel deploys).
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${dev ? " 'unsafe-eval'" : ""} https://va.vercel-scripts.com`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
-  ["connect-src 'self'", ...storageOrigins(), ...(dev ? ["ws:"] : [])].join(" "),
+  [
+    "connect-src 'self'",
+    ...storageOrigins(),
+    ...sentryOrigins(),
+    "https://va.vercel-scripts.com",
+    ...(dev ? ["ws:"] : []),
+  ].join(" "),
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
@@ -54,4 +74,17 @@ const config: NextConfig = {
   },
 };
 
-export default config;
+// Source-map upload + auto-instrumentation need a Sentry project. Only wrap when
+// the owner has configured one, so CI and local builds stay untouched; the SDK
+// still initializes from instrumentation.ts either way.
+const sentryOrg = process.env.SENTRY_ORG?.trim();
+const sentryProject = process.env.SENTRY_PROJECT?.trim();
+
+export default sentryOrg && sentryProject
+  ? withSentryConfig(config, {
+      org: sentryOrg,
+      project: sentryProject,
+      silent: !process.env.CI,
+      authToken: process.env.SENTRY_AUTH_TOKEN,
+    })
+  : config;
