@@ -39,8 +39,8 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return body;
 }
 
-export async function fetchRemoteRoms(): Promise<RemoteRom[]> {
-  return (await api<{ roms: RemoteRom[] }>("/api/roms")).roms;
+export async function fetchRemoteRoms(fresh = false): Promise<RemoteRom[]> {
+  return (await api<{ roms: RemoteRom[] }>(`/api/roms${fresh ? "?fresh=1" : ""}`)).roms;
 }
 
 export async function deleteRemoteRom(name: string): Promise<void> {
@@ -94,6 +94,26 @@ async function fetchBytes(url: string, onProgress?: Progress): Promise<Uint8Arra
 
   const total = Number(response.headers.get("Content-Length")) || 0;
   const reader = response.body.getReader();
+  if (total > 0) {
+    const bytes = new Uint8Array(total);
+    let filled = 0;
+    for (;;) {
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try {
+        chunk = await reader.read();
+      } catch {
+        throw new RemoteError("Download was interrupted", 0);
+      }
+      const { done, value } = chunk;
+      if (done) break;
+      if (filled + value.byteLength > total) throw new RemoteError("Download was cut off", 0);
+      bytes.set(value, filled);
+      filled += value.byteLength;
+      onProgress?.(filled / total);
+    }
+    if (filled !== total) throw new RemoteError("Download was cut off", 0);
+    return bytes;
+  }
   const chunks: Uint8Array[] = [];
   let received = 0;
   for (;;) {
@@ -107,9 +127,7 @@ async function fetchBytes(url: string, onProgress?: Progress): Promise<Uint8Arra
     if (done) break;
     chunks.push(value);
     received += value.byteLength;
-    if (total) onProgress?.(received / total);
   }
-  if (total && received !== total) throw new RemoteError("Download was cut off", 0);
   const bytes = new Uint8Array(received);
   let offset = 0;
   for (const chunk of chunks) {

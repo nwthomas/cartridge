@@ -2,7 +2,9 @@ import { cleanRomName, MAX_ROM_BYTES } from "../../../library/names";
 import { json, nameParam, parseSize, readJson, withAccount } from "../../../server/http";
 import { deleteRom, listRoms, presignRomUpload } from "../../../server/s3";
 
-export const GET = withAccount(async ({ accountId }) => json({ roms: await listRoms(accountId) }));
+export const GET = withAccount(async ({ accountId }, request) =>
+  json({ roms: await listRoms(accountId, new URL(request.url).searchParams.get("fresh") === "1") }),
+);
 
 export const POST = withAccount(async ({ accountId }, request) => {
   const body = await readJson(request);

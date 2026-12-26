@@ -74,6 +74,24 @@ function result<T>(request: IDBRequest<T>): Promise<T> {
   });
 }
 
+export class StorageFullError extends Error {
+  constructor() {
+    super("This device is out of storage space.");
+    this.name = "StorageFullError";
+  }
+}
+
+async function commit(tx: IDBTransaction): Promise<void> {
+  try {
+    await done(tx);
+  } catch (error) {
+    // Safari reports quota exhaustion as NotAllowedError in some private modes.
+    if (error instanceof DOMException && (error.name === "QuotaExceededError" || error.name === "NotAllowedError"))
+      throw new StorageFullError();
+    throw error;
+  }
+}
+
 export async function listLocalRoms(): Promise<LocalRom[]> {
   const db = await openDb();
   return result(db.transaction(META).objectStore(META).getAll() as IDBRequest<LocalRom[]>);
@@ -81,25 +99,30 @@ export async function listLocalRoms(): Promise<LocalRom[]> {
 
 export async function readLocalRom(name: string): Promise<Uint8Array | null> {
   const db = await openDb();
-  const bytes = await result(db.transaction(DATA).objectStore(DATA).get(name) as IDBRequest<ArrayBuffer | undefined>);
-  return bytes ? new Uint8Array(bytes) : null;
+  const stored = await result(
+    db.transaction(DATA).objectStore(DATA).get(name) as IDBRequest<ArrayBuffer | Blob | undefined>,
+  );
+  if (!stored) return null;
+  // A stored Blob may no longer be readable; callers treat that as missing.
+  return stored instanceof Blob ? new Uint8Array(await stored.arrayBuffer()) : new Uint8Array(stored);
 }
 
-export async function saveLocalRom(name: string, bytes: Uint8Array): Promise<void> {
+export async function saveLocalRom(name: string, bytes: Uint8Array | Blob): Promise<void> {
   const db = await openDb();
   const tx = db.transaction([META, DATA], "readwrite");
   const previous = await result(tx.objectStore(META).get(name) as IDBRequest<LocalRom | undefined>);
-  // Own the bytes: callers may transfer theirs to the worker.
-  const copy = bytes.slice().buffer;
-  tx.objectStore(DATA).put(copy, name);
+  // A Uint8Array caller may hand the same buffer to the worker next, so own it first.
+  const stored = bytes instanceof Uint8Array ? bytes.slice().buffer : bytes;
+  const size = bytes instanceof Uint8Array ? bytes.byteLength : bytes.size;
+  tx.objectStore(DATA).put(stored, name);
   const meta: LocalRom = {
     name,
-    size: bytes.byteLength,
+    size,
     savedAt: Date.now(),
     lastPlayedAt: previous?.lastPlayedAt ?? null,
   };
   tx.objectStore(META).put(meta);
-  await done(tx);
+  await commit(tx);
 }
 
 export async function markPlayed(name: string): Promise<void> {
@@ -107,7 +130,7 @@ export async function markPlayed(name: string): Promise<void> {
   const tx = db.transaction(META, "readwrite");
   const meta = await result(tx.objectStore(META).get(name) as IDBRequest<LocalRom | undefined>);
   if (meta) tx.objectStore(META).put({ ...meta, lastPlayedAt: Date.now() });
-  await done(tx);
+  await commit(tx);
 }
 
 export async function deleteLocalRom(name: string): Promise<void> {
@@ -115,7 +138,7 @@ export async function deleteLocalRom(name: string): Promise<void> {
   const tx = db.transaction([META, DATA], "readwrite");
   tx.objectStore(META).delete(name);
   tx.objectStore(DATA).delete(name);
-  await done(tx);
+  await commit(tx);
 }
 
 export interface LocalSave extends LocalSaveInfo {
@@ -142,7 +165,7 @@ export async function writeLocalSave(name: string, bytes: Uint8Array): Promise<v
     syncedEtag: previous?.syncedEtag ?? null,
   };
   tx.objectStore(SAVES).put(save);
-  await done(tx);
+  await commit(tx);
 }
 
 export async function storeSyncedSave(name: string, bytes: Uint8Array, etag: string | null): Promise<void> {
@@ -150,7 +173,7 @@ export async function storeSyncedSave(name: string, bytes: Uint8Array, etag: str
   const tx = db.transaction(SAVES, "readwrite");
   const save: LocalSave = { name, bytes: bytes.slice().buffer, updatedAt: Date.now(), dirty: false, syncedEtag: etag };
   tx.objectStore(SAVES).put(save);
-  await done(tx);
+  await commit(tx);
 }
 
 export async function markSaveSynced(name: string, uploadedVersion: number, etag: string | null): Promise<void> {
@@ -159,7 +182,7 @@ export async function markSaveSynced(name: string, uploadedVersion: number, etag
   const save = await result(tx.objectStore(SAVES).get(name) as IDBRequest<LocalSave | undefined>);
   if (save && save.updatedAt === uploadedVersion)
     tx.objectStore(SAVES).put({ ...save, dirty: false, syncedEtag: etag });
-  await done(tx);
+  await commit(tx);
 }
 
 export async function requestPersistentStorage(): Promise<boolean> {

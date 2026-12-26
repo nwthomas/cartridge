@@ -88,7 +88,7 @@ export function App() {
     };
   }, []);
 
-  const refreshLibrary = useCallback(async () => {
+  const refreshLibrary = useCallback(async (fresh = false) => {
     setLibrary((lib) => ({ ...lib, loading: true }));
     let local: Awaited<ReturnType<typeof listLocalRoms>> = [];
     try {
@@ -98,7 +98,7 @@ export function App() {
       console.error("cartridge: couldn't read downloaded ROMs", error);
     }
     try {
-      setLibrary({ entries: mergeCatalog(await fetchRemoteRoms(), local), loading: false, remoteError: null });
+      setLibrary({ entries: mergeCatalog(await fetchRemoteRoms(fresh), local), loading: false, remoteError: null });
     } catch (error) {
       setLibrary({ entries: mergeCatalog(null, local), loading: false, remoteError: errorMessage(error) });
     }
@@ -116,31 +116,40 @@ export function App() {
       const fail = (detail: string) =>
         show({ kind: "message", title: "Can't play", detail, tone: "error", back: "games" });
       try {
-        let bytes = await readLocalRom(entry.name);
+        // Eject first so the old save is stored before the lookup and download below.
+        await current.eject();
+        const savePromise = loadSaveFor(entry.name);
+        let bytes = await readLocalRom(entry.name).catch(() => null);
         const downloaded = !bytes;
         if (!bytes) {
           show({ kind: "busy", title: "Downloading", detail: entry.title, progress: 0 });
           bytes = await downloadRom(entry.name, setProgress);
           show({ kind: "busy", title: "Saving", detail: "Keeping a copy on this device…", progress: null });
-          await saveLocalRom(entry.name, bytes);
+          // Out of space shouldn't block playing.
+          await saveLocalRom(entry.name, bytes).catch((error: unknown) =>
+            console.error("cartridge: couldn't keep a local copy", error),
+          );
         }
         show({ kind: "busy", title: "Loading save", detail: entry.title, progress: null });
-        await current.eject();
-        const save = await loadSaveFor(entry.name);
+        const save = await savePromise;
         show({ kind: "busy", title: "Starting", detail: entry.title, progress: null });
         if (!(await current.insert(entry.name, entry.title, bytes, save))) {
           if (downloaded) await deleteLocalRom(entry.name).catch(() => {});
           return fail(`${entry.title} isn't a Game Boy, Game Boy Color or Game Boy Advance ROM.`);
         }
         await markPlayed(entry.name).catch(() => {});
+        // Only lastPlayedAt changed, so update it in place instead of re-listing.
+        setLibrary((lib) => ({
+          ...lib,
+          entries: lib.entries.map((e) => (e.name === entry.name ? { ...e, lastPlayedAt: Date.now() } : e)),
+        }));
         show({ kind: "home" });
         await current.resume();
-        void refreshLibrary();
       } catch (error) {
         fail(errorMessage(error));
       }
     },
-    [refreshLibrary, setProgress, show],
+    [setProgress, show],
   );
 
   const upload = useCallback(
@@ -153,10 +162,11 @@ export function App() {
       show({ kind: "busy", title: "Uploading", detail: displayTitle(name), progress: 0 });
       try {
         const stored = await uploadRom(file, setProgress);
-        await saveLocalRom(stored, new Uint8Array(await file.arrayBuffer())).catch((error: unknown) =>
+        // Store the File itself; the browser keeps it out of line on disk.
+        await saveLocalRom(stored, file).catch((error: unknown) =>
           console.error("cartridge: uploaded, but couldn't keep a local copy", error),
         );
-        await refreshLibrary();
+        await refreshLibrary(true);
         show({
           kind: "message",
           title: "Uploaded",
@@ -210,6 +220,8 @@ export function App() {
 
   const logout = useCallback(async () => {
     show({ kind: "busy", title: "Logging out", detail: "Saving your game…", progress: null });
+    // Flushing first means the upload eject backgrounds isn't orphaned by forgetAccount.
+    await latest.current.session?.flushSave();
     await latest.current.session?.eject();
     const response = await fetch("/api/logout", { method: "POST" }).catch(() => null);
     if (response?.ok) {
@@ -322,10 +334,12 @@ export function App() {
   const onSystemScreen = menu.screen.kind === "system";
   useEffect(() => {
     if (!onSystemScreen) return;
+    let ticks = 0;
     const tick = () => {
       setNow(Date.now());
       setSaveStatus(latest.current.session?.saveStatus ?? null);
-      void estimateStorage().then(setStorage);
+      // The estimate reads from disk; a few seconds apart is plenty.
+      if (ticks++ % 5 === 0) void estimateStorage().then(setStorage);
     };
     tick();
     const timer = setInterval(tick, 1000);

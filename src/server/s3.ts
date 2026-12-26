@@ -14,11 +14,22 @@ import { saveKeyForName, type RemoteSave } from "../library/saves";
 import { createStorage, type Storage } from "./s3-client";
 
 const URL_TTL_S = 15 * 60;
+const LIST_CACHE_TTL_MS = 30_000;
 
 let storage: Storage | null = null;
 const getStorage = () => (storage ??= createStorage());
 
-export async function listRoms(accountId: string): Promise<RemoteRom[]> {
+const listCache = new Map<string, { at: number; roms: RemoteRom[] }>();
+
+export function invalidateRomList(accountId: string): void {
+  listCache.delete(accountId);
+}
+
+export async function listRoms(accountId: string, fresh = false): Promise<RemoteRom[]> {
+  if (!fresh) {
+    const hit = listCache.get(accountId);
+    if (hit && Date.now() - hit.at < LIST_CACHE_TTL_MS) return hit.roms;
+  }
   const { client, bucket } = getStorage();
   const roms: RemoteRom[] = [];
   let token: string | undefined;
@@ -32,7 +43,9 @@ export async function listRoms(accountId: string): Promise<RemoteRom[]> {
     }
     token = page.IsTruncated ? page.NextContinuationToken : undefined;
   } while (token);
-  return roms.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  if (listCache.size >= 500) listCache.clear();
+  listCache.set(accountId, { at: Date.now(), roms });
+  return roms;
 }
 
 /** The length is signed, so storage rejects an upload of any other size. */
@@ -59,6 +72,7 @@ export const presignSaveUpload = (accountId: string, romName: string, size: numb
 export async function deleteRom(accountId: string, name: string): Promise<void> {
   const { client, bucket } = getStorage();
   await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: keyForName(accountId, name) }));
+  invalidateRomList(accountId);
 }
 
 export async function findSave(accountId: string, romName: string): Promise<RemoteSave | null> {

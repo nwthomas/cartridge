@@ -51,9 +51,15 @@ export class GameSession {
   }
 
   async eject(): Promise<void> {
-    await this.pause();
-    this.saveSync?.stop();
+    if (this.running) {
+      await this.emulator.powerOff();
+      this.emulator.setButtons(0);
+      this.running = false;
+      this.onChange();
+    }
+    const sync = this.saveSync;
     this.saveSync = null;
+    if (sync) await sync.detach();
     if (this.game) {
       this.game = null;
       this.onChange();

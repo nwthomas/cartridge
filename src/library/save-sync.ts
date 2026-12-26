@@ -1,5 +1,5 @@
 import type { Emulator } from "../core/emulator";
-import { markSaveSynced, readLocalSave, storeSyncedSave, writeLocalSave } from "./local";
+import { markSaveSynced, readLocalSave, StorageFullError, storeSyncedSave, writeLocalSave } from "./local";
 import { downloadSave, fetchRemoteSave, RemoteError, uploadSave } from "./remote";
 import { chooseSave, type RemoteSave } from "./saves";
 
@@ -9,6 +9,10 @@ const RETRY_MS = 30_000;
 
 export async function loadSaveFor(name: string): Promise<{ bytes: Uint8Array | null; needsUpload: boolean }> {
   const local = await readLocalSave(name).catch(() => null);
+  if (local?.dirty) {
+    // Unsynced local progress wins, so the network can't change the outcome.
+    return { bytes: new Uint8Array(local.bytes), needsUpload: true };
+  }
   let remote: RemoteSave | null = null;
   try {
     remote = await fetchRemoteSave(name);
@@ -16,17 +20,22 @@ export async function loadSaveFor(name: string): Promise<{ bytes: Uint8Array | n
   if (chooseSave(local, remote) === "remote" && remote) {
     try {
       const bytes = await downloadSave(remote);
-      await storeSyncedSave(name, bytes, remote.etag);
-      return { bytes: bytes.slice(), needsUpload: false };
+      try {
+        await storeSyncedSave(name, bytes, remote.etag);
+      } catch (error) {
+        console.error("cartridge: downloaded the save but couldn't keep it", error);
+      }
+      return { bytes, needsUpload: false };
     } catch (error) {
       console.error("cartridge: couldn't download the save, using this device's", error);
     }
   }
-  return { bytes: local ? new Uint8Array(local.bytes.slice(0)) : null, needsUpload: local?.dirty ?? false };
+  return { bytes: local ? new Uint8Array(local.bytes) : null, needsUpload: false };
 }
 
 export type SaveStatus =
   | { kind: "uploading" }
+  | { kind: "storage-full" }
   | { kind: "pending" }
   | { kind: "failed"; offline: boolean }
   | { kind: "synced"; at: number | null };
@@ -37,6 +46,7 @@ export class SaveSync {
   private poller: ReturnType<typeof setInterval> | null = null;
   private uploadTimer: ReturnType<typeof setTimeout> | null = null;
   private uploading: Promise<void> | null = null;
+  private storageFull = false;
   private again = false;
 
   private readonly emulator: Emulator;
@@ -49,6 +59,7 @@ export class SaveSync {
 
   get status(): SaveStatus {
     if (this.uploading) return { kind: "uploading" };
+    if (this.storageFull) return { kind: "storage-full" };
     if (this.lastFailure) return { kind: "failed", offline: this.lastFailure.offline };
     if (this.uploadTimer) return { kind: "pending" };
     return { kind: "synced", at: this.lastSyncedAt };
@@ -60,12 +71,15 @@ export class SaveSync {
     if (needsUpload) this.scheduleUpload(1000);
   }
 
-  stop(): void {
+  /** Stop polling and listeners; write the save once more, upload in the background. */
+  async detach(): Promise<void> {
     if (this.poller) clearInterval(this.poller);
-    if (this.uploadTimer) clearTimeout(this.uploadTimer);
     this.poller = null;
+    if (this.uploadTimer) clearTimeout(this.uploadTimer);
     this.uploadTimer = null;
     window.removeEventListener("online", this.onOnline);
+    await this.poll(false);
+    void this.upload();
   }
 
   resume(): void {
@@ -94,9 +108,15 @@ export class SaveSync {
       const bytes = await this.emulator.takeSave();
       if (!bytes) return;
       await writeLocalSave(this.name, bytes);
+      this.storageFull = false;
       if (schedule) this.scheduleUpload(UPLOAD_DELAY_MS);
     } catch (error) {
-      console.error("cartridge: couldn't store the save on this device", error);
+      if (error instanceof StorageFullError) {
+        this.storageFull = true;
+        console.error("cartridge: device storage is full; the save can't be kept here", error);
+      } else {
+        console.error("cartridge: couldn't store the save on this device", error);
+      }
     }
   }
 
@@ -125,6 +145,11 @@ export class SaveSync {
         this.lastSyncedAt = Date.now();
         this.lastFailure = null;
       } catch (error) {
+        if (error instanceof StorageFullError) {
+          // The server has the save; only the local dirty flag can't be written.
+          this.storageFull = true;
+          return;
+        }
         // The save stays dirty and goes up next time.
         const offline = error instanceof RemoteError && error.status === 0;
         this.lastFailure = { offline };
