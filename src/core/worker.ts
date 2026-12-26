@@ -27,13 +27,6 @@ let stalled = false;
 let lastSaveHash = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
-function hashBytes(bytes: Uint8Array | null): number {
-  if (!bytes) return 0;
-  let h = 0x811c9dc5;
-  for (let i = 0; i < bytes.length; i++) h = Math.imul(h ^ bytes[i], 0x01000193);
-  return h >>> 0 || 1;
-}
-
 function step(): void {
   const c = core!;
   c.setButtons(controls.buttons);
@@ -101,7 +94,7 @@ const api = {
   loadRom(bytes: Uint8Array, save: Uint8Array | null): RomInfo | null {
     running = false;
     const info = core!.loadRom(bytes, save);
-    lastSaveHash = hashBytes(core!.cloneSave());
+    lastSaveHash = core!.hashSave();
     loaded = info !== null;
     audio.clear();
     if (info) {
@@ -133,9 +126,11 @@ const api = {
 
   takeSave(): Uint8Array | null {
     if (!loaded) return null;
+    // Hash inside the wasm heap; copy bytes out only when the save changed.
+    const hash = core!.hashSave();
+    if (!hash || hash === lastSaveHash) return null;
     const save = core!.cloneSave();
-    const hash = hashBytes(save);
-    if (!save || hash === lastSaveHash) return null;
+    if (!save) return null;
     lastSaveHash = hash;
     return Comlink.transfer(save, [save.buffer]);
   },

@@ -12,6 +12,8 @@ export interface Core {
   readonly version: string;
   loadRom(bytes: Uint8Array, save?: Uint8Array | null): RomInfo | null;
   cloneSave(): Uint8Array | null;
+  /** FNV-style hash of the current save state, computed in wasm memory. 0 when there is no save. */
+  hashSave(): number;
   runFrame(): void;
   setButtons(mask: ButtonMask): void;
   frame(): Frame;
@@ -52,6 +54,20 @@ export async function loadCore(): Promise<Core> {
       const size = m._gk_save_clone();
       if (!size) return null;
       return m.HEAPU8.slice(m._gk_save_data(), m._gk_save_data() + size);
+    },
+
+    hashSave() {
+      // Hash in place in the wasm heap: the worker polls this constantly, and
+      // copying the save into JS just to find out it hasn't changed is wasteful.
+      const size = m._gk_save_clone();
+      if (!size) return 0;
+      const heap = m.HEAPU8;
+      const view = new DataView(heap.buffer, heap.byteOffset + m._gk_save_data(), size);
+      let h = 0x811c9dc5;
+      const whole = size >> 2;
+      for (let i = 0; i < whole; i++) h = Math.imul(h ^ view.getUint32(i * 4), 0x01000193);
+      for (let i = whole << 2; i < size; i++) h = Math.imul(h ^ view.getUint8(i), 0x01000193);
+      return Math.imul(h ^ size, 0x85ebca6b) >>> 0 || 1;
     },
 
     runFrame: () => m._gk_run_frame(),

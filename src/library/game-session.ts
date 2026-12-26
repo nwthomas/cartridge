@@ -51,9 +51,17 @@ export class GameSession {
   }
 
   async eject(): Promise<void> {
-    await this.pause();
-    this.saveSync?.stop();
+    if (this.running) {
+      await this.emulator.powerOff();
+      this.emulator.setButtons(0);
+      this.running = false;
+      this.onChange();
+    }
+    const sync = this.saveSync;
     this.saveSync = null;
+    // Detach writes the save one last time and lets any upload finish in the
+    // background: ejecting shouldn't wait on the network.
+    if (sync) await sync.detach();
     if (this.game) {
       this.game = null;
       this.onChange();

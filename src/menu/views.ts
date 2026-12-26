@@ -170,6 +170,8 @@ function saveText(save: SaveStatus | null, now: number): string {
       return "saving soon";
     case "failed":
       return save.offline ? "offline · will retry" : "failed · will retry";
+    case "storage-full":
+      return "device storage full";
     case "synced":
       return save.at === null ? "up to date" : `synced ${agoText(now - save.at)}`;
   }

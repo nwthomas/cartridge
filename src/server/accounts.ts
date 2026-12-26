@@ -85,19 +85,34 @@ export async function redeemLoginCode(
   });
 }
 
+const SESSION_CACHE_TTL_MS = 30_000;
+// Every API request otherwise looks its session up in the database. A brief
+// per-token cache keeps that off the hot path; logging out or removing
+// someone from ALLOWED_EMAILS takes up to this long to take effect.
+const sessionCache = new Map<string, { at: number; account: SessionAccount }>();
+
 export async function findSession(token: string | undefined): Promise<SessionAccount | null> {
   if (!token) return null;
+  const hash = hashToken(token);
+  const hit = sessionCache.get(hash);
+  if (hit && Date.now() - hit.at < SESSION_CACHE_TTL_MS) return hit.account;
   const sql = db();
   const [row] = await sql<{ account_id: string; email: string; stale: boolean }[]>`
     select s.account_id, a.email, s.last_seen_at < now() - interval '1 day' as stale
     from sessions s join accounts a on a.id = s.account_id
-    where s.token_hash = ${hashToken(token)} and s.expires_at > now()`;
+    where s.token_hash = ${hash} and s.expires_at > now()`;
   // Removing someone from ALLOWED_EMAILS signs them out everywhere.
   if (!row || !allowedEmails().has(row.email)) return null;
-  if (row.stale) await sql`update sessions set last_seen_at = now() where token_hash = ${hashToken(token)}`;
-  return { accountId: row.account_id, email: row.email };
+  if (row.stale) await sql`update sessions set last_seen_at = now() where token_hash = ${hash}`;
+  const account = { accountId: row.account_id, email: row.email };
+  if (sessionCache.size >= 500) sessionCache.clear();
+  sessionCache.set(hash, { at: Date.now(), account });
+  return account;
 }
 
 export async function deleteSession(token: string | undefined): Promise<void> {
-  if (token) await db()`delete from sessions where token_hash = ${hashToken(token)}`;
+  if (token) {
+    sessionCache.delete(hashToken(token));
+    await db()`delete from sessions where token_hash = ${hashToken(token)}`;
+  }
 }
