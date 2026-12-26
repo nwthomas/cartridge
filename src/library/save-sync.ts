@@ -10,8 +10,7 @@ const RETRY_MS = 30_000;
 export async function loadSaveFor(name: string): Promise<{ bytes: Uint8Array | null; needsUpload: boolean }> {
   const local = await readLocalSave(name).catch(() => null);
   if (local?.dirty) {
-    // Unsynced progress on this device wins over anything the server holds
-    // (chooseSave), so don't wait on the network to find that out.
+    // Unsynced local progress wins, so the network can't change the outcome.
     return { bytes: new Uint8Array(local.bytes), needsUpload: true };
   }
   let remote: RemoteSave | null = null;
@@ -24,7 +23,6 @@ export async function loadSaveFor(name: string): Promise<{ bytes: Uint8Array | n
       try {
         await storeSyncedSave(name, bytes, remote.etag);
       } catch (error) {
-        // The save is still worth inserting even if the device is out of space.
         console.error("cartridge: downloaded the save but couldn't keep it", error);
       }
       return { bytes, needsUpload: false };
@@ -32,7 +30,7 @@ export async function loadSaveFor(name: string): Promise<{ bytes: Uint8Array | n
       console.error("cartridge: couldn't download the save, using this device's", error);
     }
   }
-  return { bytes: local ? new Uint8Array(local.bytes) : null, needsUpload: local?.dirty ?? false };
+  return { bytes: local ? new Uint8Array(local.bytes) : null, needsUpload: false };
 }
 
 export type SaveStatus =
@@ -73,8 +71,7 @@ export class SaveSync {
     if (needsUpload) this.scheduleUpload(1000);
   }
 
-  /** Stop polling and listeners; write the save one last time and let any
-   *  pending upload finish in the background — eject shouldn't wait on the network. */
+  /** Stop polling and listeners; write the save once more, upload in the background. */
   async detach(): Promise<void> {
     if (this.poller) clearInterval(this.poller);
     this.poller = null;
@@ -148,6 +145,11 @@ export class SaveSync {
         this.lastSyncedAt = Date.now();
         this.lastFailure = null;
       } catch (error) {
+        if (error instanceof StorageFullError) {
+          // The server has the save; only the local dirty flag can't be written.
+          this.storageFull = true;
+          return;
+        }
         // The save stays dirty and goes up next time.
         const offline = error instanceof RemoteError && error.status === 0;
         this.lastFailure = { offline };

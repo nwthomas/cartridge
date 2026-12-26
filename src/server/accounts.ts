@@ -86,9 +86,7 @@ export async function redeemLoginCode(
 }
 
 const SESSION_CACHE_TTL_MS = 30_000;
-// Every API request otherwise looks its session up in the database. A brief
-// per-token cache keeps that off the hot path; logging out or removing
-// someone from ALLOWED_EMAILS takes up to this long to take effect.
+// Brief per-token cache; logout and ALLOWED_EMAILS changes lag by at most this.
 const sessionCache = new Map<string, { at: number; account: SessionAccount }>();
 
 export async function findSession(token: string | undefined): Promise<SessionAccount | null> {

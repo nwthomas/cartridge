@@ -81,7 +81,6 @@ export class StorageFullError extends Error {
   }
 }
 
-/** Wait for a write transaction, turning a quota failure into something the app can show. */
 async function commit(tx: IDBTransaction): Promise<void> {
   try {
     await done(tx);
@@ -104,8 +103,7 @@ export async function readLocalRom(name: string): Promise<Uint8Array | null> {
     db.transaction(DATA).objectStore(DATA).get(name) as IDBRequest<ArrayBuffer | Blob | undefined>,
   );
   if (!stored) return null;
-  // A stored Blob may no longer be readable (its file moved or was deleted);
-  // callers treat that as a missing download and re-fetch from storage.
+  // A stored Blob may no longer be readable; callers treat that as missing.
   return stored instanceof Blob ? new Uint8Array(await stored.arrayBuffer()) : new Uint8Array(stored);
 }
 
@@ -113,9 +111,7 @@ export async function saveLocalRom(name: string, bytes: Uint8Array | Blob): Prom
   const db = await openDb();
   const tx = db.transaction([META, DATA], "readwrite");
   const previous = await result(tx.objectStore(META).get(name) as IDBRequest<LocalRom | undefined>);
-  // A Blob goes in as-is: the browser keeps it out of line on disk, so a big
-  // ROM isn't copied into memory. A Uint8Array caller may hand the same
-  // buffer to the worker next, so own it first.
+  // A Uint8Array caller may hand the same buffer to the worker next, so own it first.
   const stored = bytes instanceof Uint8Array ? bytes.slice().buffer : bytes;
   const size = bytes instanceof Uint8Array ? bytes.byteLength : bytes.size;
   tx.objectStore(DATA).put(stored, name);

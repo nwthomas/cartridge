@@ -59,8 +59,6 @@ export class GameSession {
     }
     const sync = this.saveSync;
     this.saveSync = null;
-    // Detach writes the save one last time and lets any upload finish in the
-    // background: ejecting shouldn't wait on the network.
     if (sync) await sync.detach();
     if (this.game) {
       this.game = null;

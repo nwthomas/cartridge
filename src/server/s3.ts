@@ -19,9 +19,6 @@ const LIST_CACHE_TTL_MS = 30_000;
 let storage: Storage | null = null;
 const getStorage = () => (storage ??= createStorage());
 
-// Listing an account's ROMs pages through storage; a short-lived per-account
-// cache keeps menu navigation from re-listing every time. Uploads and deletes
-// invalidate it, and `?fresh=1` bypasses it.
 const listCache = new Map<string, { at: number; roms: RemoteRom[] }>();
 
 export function invalidateRomList(accountId: string): void {
@@ -46,7 +43,6 @@ export async function listRoms(accountId: string, fresh = false): Promise<Remote
     }
     token = page.IsTruncated ? page.NextContinuationToken : undefined;
   } while (token);
-  // The client sorts the merged catalog; sorting here only costs CPU.
   if (listCache.size >= 500) listCache.clear();
   listCache.set(accountId, { at: Date.now(), roms });
   return roms;

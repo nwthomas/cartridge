@@ -57,8 +57,6 @@ export async function loadCore(): Promise<Core> {
     },
 
     hashSave() {
-      // Hash in place in the wasm heap: the worker polls this constantly, and
-      // copying the save into JS just to find out it hasn't changed is wasteful.
       const size = m._gk_save_clone();
       if (!size) return 0;
       const heap = m.HEAPU8;

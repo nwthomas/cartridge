@@ -126,7 +126,6 @@ const api = {
 
   takeSave(): Uint8Array | null {
     if (!loaded) return null;
-    // Hash inside the wasm heap; copy bytes out only when the save changed.
     const hash = core!.hashSave();
     if (!hash || hash === lastSaveHash) return null;
     const save = core!.cloneSave();

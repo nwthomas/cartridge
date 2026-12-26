@@ -95,7 +95,6 @@ async function fetchBytes(url: string, onProgress?: Progress): Promise<Uint8Arra
   const total = Number(response.headers.get("Content-Length")) || 0;
   const reader = response.body.getReader();
   if (total > 0) {
-    // Allocate once and fill in place: no chunk list, no final concatenation copy.
     const bytes = new Uint8Array(total);
     let filled = 0;
     for (;;) {
@@ -115,7 +114,6 @@ async function fetchBytes(url: string, onProgress?: Progress): Promise<Uint8Arra
     if (filled !== total) throw new RemoteError("Download was cut off", 0);
     return bytes;
   }
-  // No length header: collect chunks, then combine.
   const chunks: Uint8Array[] = [];
   let received = 0;
   for (;;) {

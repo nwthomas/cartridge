@@ -116,20 +116,16 @@ export function App() {
       const fail = (detail: string) =>
         show({ kind: "message", title: "Can't play", detail, tone: "error", back: "games" });
       try {
-        // Eject first: the old save hits storage before this game's save
-        // lookup starts, and the lookup's network wait overlaps the download.
+        // Eject first so the old save is stored before the lookup and download below.
         await current.eject();
         const savePromise = loadSaveFor(entry.name);
-        // A stale local copy (its file moved or was deleted) reads as missing;
-        // the download path below replaces it.
         let bytes = await readLocalRom(entry.name).catch(() => null);
         const downloaded = !bytes;
         if (!bytes) {
           show({ kind: "busy", title: "Downloading", detail: entry.title, progress: 0 });
           bytes = await downloadRom(entry.name, setProgress);
           show({ kind: "busy", title: "Saving", detail: "Keeping a copy on this device…", progress: null });
-          // A local copy is a convenience, not a prerequisite: play anyway
-          // when the device is out of space.
+          // Out of space shouldn't block playing.
           await saveLocalRom(entry.name, bytes).catch((error: unknown) =>
             console.error("cartridge: couldn't keep a local copy", error),
           );
@@ -142,8 +138,7 @@ export function App() {
           return fail(`${entry.title} isn't a Game Boy, Game Boy Color or Game Boy Advance ROM.`);
         }
         await markPlayed(entry.name).catch(() => {});
-        // Only lastPlayedAt changed, and we know its value: update the entry
-        // in place instead of re-listing the whole library over the network.
+        // Only lastPlayedAt changed, so update it in place instead of re-listing.
         setLibrary((lib) => ({
           ...lib,
           entries: lib.entries.map((e) => (e.name === entry.name ? { ...e, lastPlayedAt: Date.now() } : e)),
@@ -167,8 +162,7 @@ export function App() {
       show({ kind: "busy", title: "Uploading", detail: displayTitle(name), progress: 0 });
       try {
         const stored = await uploadRom(file, setProgress);
-        // Store the File itself: the browser keeps it out of line on disk, so
-        // a big ROM isn't copied into memory just to be cached.
+        // Store the File itself; the browser keeps it out of line on disk.
         await saveLocalRom(stored, file).catch((error: unknown) =>
           console.error("cartridge: uploaded, but couldn't keep a local copy", error),
         );
@@ -226,6 +220,8 @@ export function App() {
 
   const logout = useCallback(async () => {
     show({ kind: "busy", title: "Logging out", detail: "Saving your game…", progress: null });
+    // Flushing first means the upload eject backgrounds isn't orphaned by forgetAccount.
+    await latest.current.session?.flushSave();
     await latest.current.session?.eject();
     const response = await fetch("/api/logout", { method: "POST" }).catch(() => null);
     if (response?.ok) {
